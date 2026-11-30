@@ -317,8 +317,9 @@ class DashboardController
                 'dossier_id' => (int) $co['dossier_id'],
                 'reference' => $co['dossier_reference'],
                 'titre' => $co['dossier_objet'] ?? $co['client_nom'],
-                'echeance' => date('Y-m-d', strtotime($co['created_at'] . ' +7 days')),
-                'echeance_synthetique' => true,
+                // L'échéance d'une cotation est la fin de validité du devis quand elle est renseignée.
+                'echeance' => !empty($co['validite_devis']) ? $co['validite_devis'] : date('Y-m-d', strtotime($co['created_at'] . ' +7 days')),
+                'echeance_synthetique' => empty($co['validite_devis']),
                 'action' => 'Relancer le client pour le devis ' . ($co['reference'] ?? ''),
                 'bouton' => 'Relancer',
                 'lien' => "/index.php?r=cotations/{$co['id']}",

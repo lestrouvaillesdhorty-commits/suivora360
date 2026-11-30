@@ -300,7 +300,7 @@ if ($lignesRevient && $fraisRepartis > 0.004):
     </div>
     <div class="hint" style="margin:-6px 0 10px">Facturé à part : le prix de la réservation s'ajoute au total du devis à l'enregistrement. Inclus : le coût imputé est déduit de la marge.</div>
     <?php endif; ?>
-    <div class="form-group"><label>Validité du devis</label><input type="date" name="validite_devis" value="<?= View::e($v('validite_devis')) ?>"></div>
+    <div class="form-group"><label>Validité du devis</label><input type="date" name="validite_devis" value="<?= View::e($v('validite_devis') !== '' && $v('validite_devis') !== null ? $v('validite_devis') : date('Y-m-d', strtotime('+30 days'))) ?>"><div class="hint" style="margin-top:4px">Préremplie à 30 jours (délai habituel du client pour répondre) : modifiez la date si besoin. C'est aussi l'échéance de relance sur l'Accueil.</div></div>
 
     <div class="cot-etape"><span class="n">5</span>Articles <small>prix de vente = coût × taux × (1 + marge)</small></div>
     <div class="form-group">
