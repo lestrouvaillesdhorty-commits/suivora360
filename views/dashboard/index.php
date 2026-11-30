@@ -154,11 +154,11 @@ foreach (['retard', 'aujourd_hui', 'a_venir'] as $cle) {
     <div class="dk-icon" style="background:#DDF1F3;color:#0B7C8A"><?= Icon::svg('file-text', 'icon', 21) ?></div>
     <div><div class="dk-value"><?= $demandeCounts['a_qualifier'] ?></div><div class="dk-label">À qualifier</div><div class="dk-link">Voir les demandes <?= Icon::svg('arrow-right', 'icon', 13) ?></div></div>
   </a>
-  <a href="/index.php?r=demandes" class="dash-kpi">
+  <a href="/index.php?r=offres" class="dash-kpi">
     <div class="dk-icon" style="background:#DFF3E8;color:#14633C"><?= Icon::svg('file', 'icon', 21) ?></div>
     <div><div class="dk-value"><?= $offresAAnalyserCount ?></div><div class="dk-label">Offres à analyser</div><div class="dk-link">Voir les offres <?= Icon::svg('arrow-right', 'icon', 13) ?></div></div>
   </a>
-  <a href="/index.php?r=dossiers" class="dash-kpi">
+  <a href="/index.php?r=cotations" class="dash-kpi">
     <div class="dk-icon" style="background:#FFE3DA;color:#8F3217"><?= Icon::svg('tag', 'icon', 21) ?></div>
     <div><div class="dk-value"><?= $cotationsARelancerCount ?></div><div class="dk-label">Cotations à relancer</div><div class="dk-link">Voir les cotations <?= Icon::svg('arrow-right', 'icon', 13) ?></div></div>
   </a>
