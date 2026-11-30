@@ -2004,7 +2004,8 @@ class Pilotage
                 INNER JOIN dossiers d ON d.id = o.dossier_id
                 INNER JOIN fournisseurs fo ON fo.id = o.fournisseur_id
                 WHERE o.filiale_id IN ($ph) AND o.statut = 'recue' AND o.created_at <= ? AND d.statut = 'actif'
-                  AND NOT EXISTS (SELECT 1 FROM offres r WHERE r.dossier_id = o.dossier_id AND r.statut = 'retenue')");
+                  AND NOT EXISTS (SELECT 1 FROM offres r WHERE r.dossier_id = o.dossier_id AND r.statut = 'retenue')
+                  AND NOT EXISTS (SELECT 1 FROM cotations cx WHERE cx.dossier_id = o.dossier_id AND cx.statut IN ('brouillon','envoyee','acceptee'))");
             $st->execute(array_merge($filialeIds, [$limite]));
             $ajouter($st->fetchAll(), 'offre', fn($r) => ['Offre ' . $r['reference'] . ' de ' . $r['fournisseur'], '/index.php?r=dossiers/' . (int) $r['dossier_id'] . '/comparateur']);
         }
