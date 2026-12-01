@@ -69,7 +69,10 @@ class Listes
                 INNER JOIN filiales fi ON fi.id = o.filiale_id
                 WHERE o.filiale_id IN (" . self::dans($ids) . ')' . \App\Models\ActiviteAcces::sqlDossier('o.dossier_id');
         $params = $ids;
-        if (!empty($f['statut']) && isset(Offre::STATUTS[$f['statut']])) {
+        if (($f['statut'] ?? '') === 'a_analyser') {
+            // Même règle que la tuile « Offres à analyser » de l'Accueil.
+            $sql .= " AND o.statut = 'recue' AND NOT EXISTS (SELECT 1 FROM offres ox WHERE ox.dossier_id = o.dossier_id AND ox.statut = 'retenue') AND NOT EXISTS (SELECT 1 FROM cotations cx WHERE cx.dossier_id = o.dossier_id AND cx.statut IN ('brouillon','envoyee','acceptee')) AND d.statut = 'actif'";
+        } elseif (!empty($f['statut']) && isset(Offre::STATUTS[$f['statut']])) {
             $sql .= ' AND o.statut = ?';
             $params[] = $f['statut'];
         } else {

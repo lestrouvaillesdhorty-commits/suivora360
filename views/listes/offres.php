@@ -1,7 +1,7 @@
 <?php use App\Core\View; use App\Models\Offre; use App\Models\Pilotage;
 $route = 'offres';
 $selects = [
-  ['statut', 'Statut', Offre::STATUTS, 'Offres actuelles'],
+  ['statut', 'Statut', ['a_analyser' => 'À analyser'] + Offre::STATUTS, 'Offres actuelles'],
   ['validite', 'Validité', ['expiree' => 'Expirée (non tranchée)'], 'Toutes'],
 ];
 $placeholderRecherche = 'Référence, dossier, fournisseur...';
