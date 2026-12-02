@@ -633,6 +633,10 @@ $router->post('/dossiers/{id}/suivi-colis', function ($params) {
     Auth::requireLogin();
     (new DossierController())->enregistrerSuiviColis($params);
 });
+$router->post('/dossiers/{id}/colis-client-prevenu', function ($params) {
+    Auth::requireLogin();
+    (new DossierController())->colisClientPrevenu($params);
+});
 $router->post('/dossiers/{id}/transport-transitaire', function ($params) {
     Auth::requireLogin();
     (new DossierController())->enregistrerTransport($params);

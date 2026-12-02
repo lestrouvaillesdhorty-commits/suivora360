@@ -923,6 +923,21 @@ class DossierController
         exit;
     }
 
+    /** Appelé quand l'équipe ouvre WhatsApp / l'e-mail / copie le message : enregistre « client prévenu le ». */
+    public function colisClientPrevenu(array $params): void
+    {
+        Auth::requireWrite();
+        $dossier = Dossier::find((int) $params['id']);
+        if (!Auth::verifyCsrf($_POST['csrf_token'] ?? null) || !$dossier || !Dossier::userCanAccess(Auth::user(), $dossier)) {
+            http_response_code(403);
+            exit;
+        }
+        \App\Models\SuiviColis::marquerClientPrevenu((int) $dossier['id']);
+        AuditLog::log((int) $dossier['filiale_id'], (int) Auth::user()['id'], 'colis_client_prevenu', 'dossier', (int) $dossier['id']);
+        http_response_code(204);
+        exit;
+    }
+
     public function enregistrerSuiviColis(array $params): void
     {
         Auth::requireWrite();

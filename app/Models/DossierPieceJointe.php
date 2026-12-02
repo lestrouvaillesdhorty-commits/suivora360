@@ -17,6 +17,7 @@ class DossierPieceJointe
     public const CATEGORIES = [
         'offres_fournisseurs' => 'Offres fournisseurs',
         'photos_produit' => 'Photos de produits',
+        'colis_arrive' => 'Photos du colis (arrivée)',
         'cotations_client' => 'Cotations client',
         'commande_facturation' => 'Commande et facturation',
         'transport_douane' => 'Transport et douane',

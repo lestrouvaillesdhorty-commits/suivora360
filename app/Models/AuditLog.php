@@ -37,6 +37,7 @@ class AuditLog
         'maj_type_dossier' => 'Type de dossier modifié',
         'maj_etape_dossier' => 'Étape du dossier mise à jour',
         'maj_suivi_colis' => 'Suivi du colis mis à jour',
+        'colis_client_prevenu' => 'Client prévenu de l\'arrivée du colis',
         'annulation_dossier' => 'Dossier annulé',
         'reactivation_dossier' => 'Dossier réactivé',
         'maj_prestation_dossier' => 'Prestation mise à jour',

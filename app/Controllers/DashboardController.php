@@ -309,6 +309,23 @@ class DashboardController
             ];
         }
 
+        foreach (\App\Models\SuiviColis::aPrevenirFor($filialeIds) as $c) {
+            $items[] = [
+                'type' => 'colis',
+                'type_label' => 'Colis',
+                'id' => (int) $c['id'],
+                'dossier_id' => (int) $c['id'],
+                'reference' => $c['reference'],
+                'titre' => $c['objet'],
+                'echeance' => $c['colis_arrive_le'],
+                'echeance_synthetique' => false,
+                'action' => 'Colis arrivé : prévenir le client',
+                'bouton' => 'Prévenir',
+                'lien' => "/index.php?r=dossiers/{$c['id']}&onglet=execution#suivi-colis",
+                'responsable_id' => $c['responsable_id'] ?? null,
+            ];
+        }
+
         foreach (Cotation::aRelancerFor($user, 200, $filialeIds, $activite) as $co) {
             $items[] = [
                 'type' => 'cotation',

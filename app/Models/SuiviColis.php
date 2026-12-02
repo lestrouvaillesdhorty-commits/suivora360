@@ -56,8 +56,48 @@ class SuiviColis
             $m = (string) ($p['colis_mode'] ?? '');
             Database::connection()->prepare('UPDATE dossiers SET colis_mode = ? WHERE id = ?')->execute([array_key_exists($m, Expedition::MODES) ? $m : null, (int) $dossier['id']]);
         }
+        if (self::remiseDispo()) {
+            $arrive = self::date($p['colis_arrive_le'] ?? null);
+            if ($arrive && $parti && $arrive < $parti) {
+                return 'La date d\'arrivée ne peut pas précéder le départ.';
+            }
+            $mr = (string) ($p['colis_remise_mode'] ?? '');
+            Database::connection()->prepare('UPDATE dossiers SET colis_arrive_le = ?, colis_remise_mode = ?, colis_remise_lieu = ?, colis_remise_contact = ? WHERE id = ?')->execute([
+                $arrive, in_array($mr, ['retrait', 'livraison'], true) ? $mr : null,
+                mb_substr(trim((string) ($p['colis_remise_lieu'] ?? '')), 0, 255) ?: null, mb_substr(trim((string) ($p['colis_remise_contact'] ?? '')), 0, 190) ?: null, (int) $dossier['id'],
+            ]);
+        }
         self::alignerCommande((int) $dossier['id'], (int) ($t !== '' ? $t : 0), $recu, $parti, $livre);
         return null;
+    }
+
+    /** Les colonnes « arrivé à destination / client prévenu » existent-elles (migration V84) ? */
+    public static function remiseDispo(): bool
+    {
+        return Schema::colonne('dossiers', 'colis_arrive_le') && Schema::colonne('dossiers', 'colis_client_prevenu_le');
+    }
+
+    public static function marquerClientPrevenu(int $dossierId): void
+    {
+        if (self::remiseDispo()) {
+            Database::connection()->prepare('UPDATE dossiers SET colis_client_prevenu_le = ? WHERE id = ?')->execute([date('Y-m-d H:i:s'), $dossierId]);
+        }
+    }
+
+    /** Colis arrivés dont le client n'a pas encore été prévenu (alerte de l'Accueil). */
+    public static function aPrevenirFor(array $filialeIds, int $limite = 100): array
+    {
+        if (!self::remiseDispo() || empty($filialeIds)) {
+            return [];
+        }
+        $ph = implode(',', array_fill(0, count($filialeIds), '?'));
+        $st = Database::connection()->prepare(
+            "SELECT d.id, d.reference, d.objet, d.responsable_id, d.colis_arrive_le FROM dossiers d
+             WHERE d.statut = 'actif' AND d.filiale_id IN ($ph) AND d.colis_arrive_le IS NOT NULL AND d.colis_client_prevenu_le IS NULL AND d.colis_livre_le IS NULL
+             " . \App\Models\ActiviteAcces::sqlDossier('d.id') . ' ORDER BY d.colis_arrive_le ASC LIMIT ' . (int) $limite
+        );
+        $st->execute($filialeIds);
+        return $st->fetchAll();
     }
 
     /** Reçu → Expédition terminée + transitaire « reçue » ; parti → transitaire terminé + livraison « en route » ; livré → livraison terminée. */

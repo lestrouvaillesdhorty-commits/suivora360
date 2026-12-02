@@ -35,6 +35,7 @@ $prioTypeStyle = [
     'offre' => ['bg' => '#DFF3E8', 'fg' => '#14633C', 'icon' => 'file'],
     'cotation' => ['bg' => '#FFE3DA', 'fg' => '#8F3217', 'icon' => 'tag'],
     'commande' => ['bg' => '#DFF3E8', 'fg' => '#14633C', 'icon' => 'shopping-cart'],
+    'colis' => ['bg' => '#FFF0D6', 'fg' => '#8A5A00', 'icon' => 'package'],
 ];
 $prioTabLabels = ['retard' => 'En retard', 'aujourd_hui' => "Aujourd'hui", 'a_venir' => 'À venir'];
 $prioEmptyMessages = [
