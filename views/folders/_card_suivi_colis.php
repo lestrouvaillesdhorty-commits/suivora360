@@ -162,8 +162,9 @@ $mail = $transitaireC ? trim((string) ($transitaireC['email'] ?? '')) : '';
     var fr = lg.value === 'fr', m = mode(), L = lieu.value.trim(), C = contact.value.trim(), t = [];
     t.push((fr ? 'Bonjour' : 'Hello') + (D.nom ? ' ' + D.nom : '') + ',');
     t.push('');
-    var quoi = D.objet || D.articles.join(', ');
-    if (D.objet && D.articles.length) { quoi += ' (' + D.articles.join(', ') + (D.nbArticles > D.articles.length ? ', etc.' : '') + ')'; }
+    var objet = (D.objet || '').replace(/^\s*demande\s*:\s*/i, '').trim();
+    var uniques = D.articles.filter(function (x, i, a) { return a.indexOf(x) === i; });
+    var quoi = objet || (uniques.join(', ') + (D.nbArticles > uniques.length && uniques.length > 1 ? ', etc.' : ''));
     var ref = (fr ? 'dossier ' : 'file ') + D.ref + (D.colis ? ', ' + D.colis : '');
     t.push(fr ? 'Bonne nouvelle : votre colis' + (quoi ? ' « ' + quoi + ' »' : '') + ' (' + ref + ') est arrivé' + (D.ville ? ' à ' + D.ville : '') + ' le ' + D.arrive + '.'
               : 'Good news: your parcel' + (quoi ? ' "' + quoi + '"' : '') + ' (' + ref + ') arrived' + (D.ville ? ' in ' + D.ville : '') + ' on ' + D.arrive + '.');
