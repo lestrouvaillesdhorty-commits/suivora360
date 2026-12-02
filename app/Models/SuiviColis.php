@@ -29,18 +29,10 @@ class SuiviColis
         $parti = self::date($p['colis_parti_le'] ?? null);
         $arrivee = self::date($p['colis_arrivee_le'] ?? null);
         $livre = self::date($p['colis_livre_le'] ?? null);
-        if ($recu && $parti && $parti < $recu) {
-            return 'La date de départ ne peut pas précéder la réception chez le transitaire.';
-        }
-        if ($parti && $livre && $livre < $parti) {
-            return 'La date de livraison ne peut pas précéder le départ.';
-        }
-        if ($livre && !$parti) {
-            return 'Indiquez aussi la date de départ du transitaire avant de saisir la livraison.';
-        }
-        if ($parti && !$recu) {
-            return 'Indiquez aussi la date de réception chez le transitaire avant le départ.';
-        }
+        // Rien n'est bloqué : tout est enregistré, les incohérences de dates sont signalées après coup.
+        $avert = [];
+        if ($recu && $parti && $parti < $recu) { $avert[] = 'la date de départ précède la réception chez le transitaire'; }
+        if ($parti && $livre && $livre < $parti) { $avert[] = 'la date de livraison précède le départ'; }
         $t = trim((string) ($p['colis_transitaire_id'] ?? ''));
         $ty = trim((string) ($p['colis_type_produit_id'] ?? ''));
         Database::connection()->prepare(
@@ -58,9 +50,7 @@ class SuiviColis
         }
         if (self::remiseDispo()) {
             $arrive = self::date($p['colis_arrive_le'] ?? null);
-            if ($arrive && $parti && $arrive < $parti) {
-                return 'La date d\'arrivée ne peut pas précéder le départ.';
-            }
+            if ($arrive && $parti && $arrive < $parti) { $avert[] = 'la date d\'arrivée précède le départ'; }
             $mr = (string) ($p['colis_remise_mode'] ?? '');
             Database::connection()->prepare('UPDATE dossiers SET colis_arrive_le = ?, colis_remise_mode = ?, colis_remise_lieu = ?, colis_remise_contact = ? WHERE id = ?')->execute([
                 $arrive, in_array($mr, ['retrait', 'livraison'], true) ? $mr : null,
@@ -68,7 +58,7 @@ class SuiviColis
             ]);
         }
         self::alignerCommande((int) $dossier['id'], (int) ($t !== '' ? $t : 0), $recu, $parti, $livre);
-        return null;
+        return $avert ? 'Enregistré, mais vérifiez les dates : ' . implode(' ; ', $avert) . '.' : null;
     }
 
     /** Les colonnes « arrivé à destination / client prévenu » existent-elles (migration V84) ? */

@@ -7,6 +7,22 @@ use App\Models\Fournisseur;
 // Carte « Suivi du colis » : colis confié à un transitaire qui l'expédie dès qu'il peut (pas de départ programmé).
 if (!SuiviColis::disponible()) { return; }
 $dc = $dossier;
+// Dossier d'achat : ce qui est déjà saisi sur les étapes de la commande (transitaire, reçue le, repartie le, livrée le) est repris ici : pas de double saisie.
+try {
+    $cmdC = \App\Models\Commande::findByDossier((int) $dossier['id']);
+    if ($cmdC) {
+        foreach (\App\Models\Commande::steps((int) $cmdC['id']) as $stC) {
+            if (($stC['statut'] ?? '') === \App\Models\Commande::STATUT_INCLUS) { continue; }
+            if ($stC['libelle'] === 'transitaire') {
+                if (empty($dc['colis_transitaire_id']) && !empty($stC['transitaire_id'])) { $dc['colis_transitaire_id'] = $stC['transitaire_id']; }
+                if (empty($dc['colis_recu_le']) && !empty($stC['date_arrivee'])) { $dc['colis_recu_le'] = $stC['date_arrivee']; }
+                if (empty($dc['colis_parti_le']) && !empty($stC['date_depart'])) { $dc['colis_parti_le'] = $stC['date_depart']; }
+            }
+            if ($stC['libelle'] === 'expedition' && empty($dc['colis_recu_le']) && ($stC['statut'] ?? '') === 'termine' && !empty($stC['date_reelle'])) { $dc['colis_recu_le'] = $stC['date_reelle']; }
+            if ($stC['libelle'] === 'livraison' && empty($dc['colis_livre_le']) && ($stC['statut'] ?? '') === 'termine' && !empty($stC['date_reelle'])) { $dc['colis_livre_le'] = $stC['date_reelle']; }
+        }
+    }
+} catch (\Throwable $ePre) { }
 $transitairesC = \App\Models\TransitaireTarif::transitaires(Auth::user());
 $typesC = TypeProduit::disponible() ? TypeProduit::actifs((int) $dossier['filiale_id']) : [];
 $tidC = (int) ($dc['colis_transitaire_id'] ?? 0) ?: (int) ($dc['tr_transitaire_id'] ?? 0) ?: (int) ($offreRetenue['transitaire_id'] ?? 0);
@@ -74,7 +90,7 @@ $mail = $transitaireC ? trim((string) ($transitaireC['email'] ?? '')) : '';
       <div><label><?= $remiseOk ? 'Livré / retiré le' : 'Livré le' ?></label><input type="date" name="colis_livre_le" value="<?= $d('colis_livre_le') ?>" <?= $w ? '' : 'disabled' ?>></div>
     </div>
     <div class="hint" style="margin-top:8px">Une date saisie met à jour les étapes de la commande et l'avancement du dossier.</div>
-    <?php if ($remiseOk && !empty($dc['colis_arrive_le'])):
+    <?php if ($remiseOk):
       $photosC = array_values(array_filter(\App\Models\DossierPieceJointe::forDossier((int) $dossier['id']), fn($pj) => ($pj['categorie'] ?? '') === 'colis_arrive'));
       $lienEspaceC = '';
       if ($clientC) { foreach (\App\Models\PortailClient::liensDuClient((int) $clientC['id']) as $lk) { if (empty($lk['revoque_le']) && strtotime((string) $lk['expire_le']) > time()) { $lienEspaceC = \App\Models\Echange::urlBase((int) $dossier['filiale_id']) . '/index.php?r=espace-client/' . $lk['token'] . '/dossiers/' . (int) $dossier['id']; break; } } }
@@ -126,7 +142,7 @@ $mail = $transitaireC ? trim((string) ($transitaireC['email'] ?? '')) : '';
     <?php elseif (!$transitaireC): ?><div class="hint" style="margin-top:8px">Choisissez un transitaire et enregistrez : les boutons WhatsApp et e-mail apparaîtront.</div><?php endif; ?>
     <?php endif; ?>
   </form>
-<?php if ($remiseOk && !empty($dc['colis_arrive_le'])): ?>
+<?php if ($remiseOk): ?>
 <form id="formPhotoColis" method="post" action="/index.php?r=dossiers/<?= (int) $dossier['id'] ?>/pieces" enctype="multipart/form-data" style="display:none">
   <input type="hidden" name="csrf_token" value="<?= View::e($csrfToken) ?>"><input type="hidden" name="categorie" value="colis_arrive"><input type="hidden" name="visibilite" value="client"><input type="hidden" name="onglet_retour" value="execution">
 </form>
@@ -134,7 +150,7 @@ $mail = $transitaireC ? trim((string) ($transitaireC['email'] ?? '')) : '';
 (function () {
   var D = <?= json_encode([
     'nom' => (string) ($clientC['nom'] ?? ''), 'ref' => (string) ($dossier['reference'] ?? ''), 'colis' => (string) ($dc['colis_description'] ?? ''),
-    'suivi' => (string) ($dc['colis_suivi'] ?? ''), 'ville' => $villeC, 'arrive' => date('d/m/Y', strtotime((string) $dc['colis_arrive_le'])),
+    'suivi' => (string) ($dc['colis_suivi'] ?? ''), 'ville' => $villeC, 'arrive' => date('d/m/Y', strtotime(!empty($dc['colis_arrive_le']) ? (string) $dc['colis_arrive_le'] : date('Y-m-d'))),
     'photos' => count($photosC) > 0 ? $lienEspaceC : '', 'tel' => $telClientC, 'mail' => $emailClientC, 'adresse' => $adresseClientC,
     'pid' => (int) $dossier['id'], 'csrf' => (string) $csrfToken,
   ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
