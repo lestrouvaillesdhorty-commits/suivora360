@@ -149,7 +149,8 @@ $mail = $transitaireC ? trim((string) ($transitaireC['email'] ?? '')) : '';
 <script>
 (function () {
   var D = <?= json_encode([
-    'nom' => (string) ($clientC['nom'] ?? ''), 'ref' => (string) ($dossier['reference'] ?? ''), 'colis' => (string) ($dc['colis_description'] ?? ''),
+    'nom' => (string) ($clientC['nom'] ?? ''), 'ref' => (string) ($dossier['reference'] ?? ''), 'objet' => (string) ($dossier['objet'] ?? ''),
+    'articles' => array_slice(array_values(array_filter(array_map(fn($ar) => trim((string) ($ar['designation'] ?? '')), $artsC))), 0, 6), 'nbArticles' => count($artsC), 'colis' => (string) ($dc['colis_description'] ?? ''),
     'suivi' => (string) ($dc['colis_suivi'] ?? ''), 'ville' => $villeC, 'arrive' => date('d/m/Y', strtotime(!empty($dc['colis_arrive_le']) ? (string) $dc['colis_arrive_le'] : date('Y-m-d'))),
     'photos' => count($photosC) > 0 ? $lienEspaceC : '', 'tel' => $telClientC, 'mail' => $emailClientC, 'adresse' => $adresseClientC,
     'pid' => (int) $dossier['id'], 'csrf' => (string) $csrfToken,
@@ -161,8 +162,11 @@ $mail = $transitaireC ? trim((string) ($transitaireC['email'] ?? '')) : '';
     var fr = lg.value === 'fr', m = mode(), L = lieu.value.trim(), C = contact.value.trim(), t = [];
     t.push((fr ? 'Bonjour' : 'Hello') + (D.nom ? ' ' + D.nom : '') + ',');
     t.push('');
-    t.push(fr ? 'Bonne nouvelle : votre colis (dossier ' + D.ref + (D.colis ? ', ' + D.colis : '') + ') est arrivé' + (D.ville ? ' à ' + D.ville : '') + ' le ' + D.arrive + '.'
-              : 'Good news: your parcel (file ' + D.ref + (D.colis ? ', ' + D.colis : '') + ') arrived' + (D.ville ? ' in ' + D.ville : '') + ' on ' + D.arrive + '.');
+    var quoi = D.objet || D.articles.join(', ');
+    if (D.objet && D.articles.length) { quoi += ' (' + D.articles.join(', ') + (D.nbArticles > D.articles.length ? ', etc.' : '') + ')'; }
+    var ref = (fr ? 'dossier ' : 'file ') + D.ref + (D.colis ? ', ' + D.colis : '');
+    t.push(fr ? 'Bonne nouvelle : votre colis' + (quoi ? ' « ' + quoi + ' »' : '') + ' (' + ref + ') est arrivé' + (D.ville ? ' à ' + D.ville : '') + ' le ' + D.arrive + '.'
+              : 'Good news: your parcel' + (quoi ? ' "' + quoi + '"' : '') + ' (' + ref + ') arrived' + (D.ville ? ' in ' + D.ville : '') + ' on ' + D.arrive + '.');
     if (m === 'retrait') { t.push(fr ? 'Vous pouvez le récupérer à : ' + (L || '…') + (C ? ' (' + C + ')' : '') + '.' : 'You can collect it at: ' + (L || '…') + (C ? ' (' + C + ')' : '') + '.'); }
     else if (m === 'livraison') { t.push(fr ? 'Nous organisons la livraison à : ' + (L || '…') + '.' + (C ? ' ' + C : '') : 'We are arranging delivery to: ' + (L || '…') + '.' + (C ? ' ' + C : '')); }
     else { t.push(fr ? 'Dites-nous si vous préférez venir le récupérer ou être livré.' : 'Please tell us whether you prefer to collect it or have it delivered.'); }
