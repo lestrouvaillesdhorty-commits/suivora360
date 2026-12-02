@@ -61,6 +61,45 @@ class SuiviColis
         return $avert ? 'Enregistré, mais vérifiez les dates : ' . implode(' ; ', $avert) . '.' : null;
     }
 
+    /**
+     * Étapes du colis telles que le client les voit (espace client) : toujours à jour, sans note manuelle.
+     * Reprend le suivi du colis et, à défaut, les étapes de la commande. Retourne [] si rien n'est renseigné.
+     *
+     * @return array<int,array{libelle:string,date:?string,fait:bool,detail:string}>
+     */
+    public static function vueClient(array $d): array
+    {
+        if (!self::disponible()) {
+            return [];
+        }
+        $v = fn($k) => !empty($d[$k]) ? (string) $d[$k] : null;
+        $recu = $v('colis_recu_le'); $parti = $v('colis_parti_le'); $arrive = self::remiseDispo() ? $v('colis_arrive_le') : null; $livre = $v('colis_livre_le');
+        try {
+            $cmd = Commande::findByDossier((int) $d['id']);
+            foreach ($cmd ? Commande::steps((int) $cmd['id']) : [] as $st) {
+                if (($st['statut'] ?? '') === Commande::STATUT_INCLUS) { continue; }
+                if ($st['libelle'] === 'transitaire') { $recu = $recu ?: ($st['date_arrivee'] ?? null) ?: null; $parti = $parti ?: ($st['date_depart'] ?? null) ?: null; }
+                if ($st['libelle'] === 'livraison' && ($st['statut'] ?? '') === 'termine') { $livre = $livre ?: ($st['date_reelle'] ?? null) ?: null; }
+            }
+        } catch (\Throwable $e) {
+        }
+        if (!$recu && !$parti && !$arrive && !$livre) {
+            return [];
+        }
+        $dest = trim(implode(', ', array_filter([(string) ($d['colis_ville'] ?? ''), (string) ($d['colis_pays'] ?? '')])));
+        $mr = self::remiseDispo() ? (string) ($d['colis_remise_mode'] ?? '') : '';
+        $lieu = self::remiseDispo() ? trim((string) ($d['colis_remise_lieu'] ?? '')) : '';
+        $contact = self::remiseDispo() ? trim((string) ($d['colis_remise_contact'] ?? '')) : '';
+        $detArrive = $mr === 'retrait' ? 'À récupérer : ' . ($lieu ?: 'lieu à confirmer') . ($contact ? ' (' . $contact . ')' : '')
+            : ($mr === 'livraison' ? 'Livraison à : ' . ($lieu ?: 'adresse à confirmer') : '');
+        return [
+            ['libelle' => 'Reçu chez notre transitaire', 'date' => $recu, 'fait' => (bool) $recu, 'detail' => ''],
+            ['libelle' => 'Expédié' . ($dest ? ' vers ' . $dest : ''), 'date' => $parti, 'fait' => (bool) $parti, 'detail' => ''],
+            ['libelle' => 'Arrivé à destination', 'date' => $arrive, 'fait' => (bool) $arrive, 'detail' => $arrive ? $detArrive : ''],
+            ['libelle' => $mr === 'livraison' ? 'Livré' : 'Livré / retiré', 'date' => $livre, 'fait' => (bool) $livre, 'detail' => ''],
+        ];
+    }
+
     /** Les colonnes « arrivé à destination / client prévenu » existent-elles (migration V84) ? */
     public static function remiseDispo(): bool
     {

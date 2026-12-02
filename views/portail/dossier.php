@@ -15,7 +15,7 @@ $nomEquipe = $emetteur !== '' ? $emetteur : 'Équipe';
 <?php include __DIR__ . '/_style.php'; ?></head><body>
 <?php include __DIR__ . '/_entete.php'; ?>
 <div class="w">
-  <div class="hero"><h1><?= View::e($dossier['reference']) ?> — <?= View::e($dossier['objet']) ?></h1>
+  <div class="hero"><h1><?= View::e($dossier['reference']) ?> — <?= View::e(trim(preg_replace('/^\s*demande\s*:\s*/i', '', (string) $dossier['objet']))) ?></h1>
   <div class="sub"><span class="badge big e-<?= View::e($dossier['etape']) ?>"><?= View::e($etapesClient[$dossier['etape']] ?? $dossier['etape']) ?></span></div></div>
   <?php if (!empty($flashPortail)): ?><div class="alert <?= $flashPortail['type'] === 'succes' ? 'al-s' : 'al-e' ?>"><?= View::e($flashPortail['message']) ?></div><?php endif; ?>
   <div class="tabs">
@@ -28,6 +28,16 @@ $nomEquipe = $emetteur !== '' ? $emetteur : 'Équipe';
   <div class="card"><h2>Avancement</h2>
     <div class="steps s-<?= View::e($dossier['etape']) ?>" style="width:100%"><?php for ($i = 0; $i < 6; $i++): ?><i class="<?= $i <= $idx ? 'd' : '' ?>"></i><?php endfor; ?></div>
     <div class="mut" style="margin-top:8px"><?= !empty($dossier['echeance']) && $dossier['statut'] === 'actif' ? 'Échéance prévue ' . date('d/m/Y', strtotime($dossier['echeance'])) : ($dossier['statut'] === 'actif' ? 'Dossier en cours.' : 'Dossier terminé.') ?></div>
+    <?php $colisV = \App\Models\SuiviColis::vueClient(\App\Models\Dossier::find((int) $dossier['id']) ?: $dossier); if ($colisV): $cour = null; foreach ($colisV as $i => $e) { if (!$e['fait']) { $cour = $i; break; } } ?>
+      <h3 style="margin:18px 0 8px;font-size:16px">Votre colis</h3>
+      <?php foreach ($colisV as $i => $e): ?>
+        <div style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;<?= $i < count($colisV) - 1 ? 'border-bottom:1px solid #E3E8EC' : '' ?>">
+          <span style="flex:none;width:20px;height:20px;border-radius:50%;margin-top:1px;<?= $e['fait'] ? 'background:var(--p)' : ($i === $cour ? 'border:2px solid var(--p)' : 'border:2px solid #CBD5DC') ?>"></span>
+          <div><div style="<?= $e['fait'] ? 'font-weight:600' : 'color:#5B6B78' ?>"><?= View::e($e['libelle']) ?><?= $e['date'] ? ' · ' . date('d/m/Y', strtotime($e['date'])) : ($i === $cour ? ' · en cours' : '') ?></div>
+          <?php if ($e['detail'] !== ''): ?><div class="mut"><?= View::e($e['detail']) ?></div><?php endif; ?></div>
+        </div>
+      <?php endforeach; ?>
+    <?php endif; ?>
     <?php if (!empty($notes)): $n = $notes[0]; ?>
       <div style="border-left:3px solid var(--p);padding:2px 0 2px 10px;margin-top:14px"><div class="mut"><?= date('d/m/Y H:i', strtotime((string) $n['created_at'])) ?> · dernière information</div><div style="white-space:pre-line"><?= View::e($n['texte']) ?></div></div>
     <?php endif; ?>
