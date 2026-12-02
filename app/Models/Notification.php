@@ -62,10 +62,17 @@ class Notification
         ?string $entiteType = null,
         ?int $entiteId = null
     ): int {
+        // Une personne qui ne voit pas l'activité concernée n'est ni notifiée ni e-mailée.
+        if (!\App\Models\ActiviteAcces::notificationVisible(['entite_type' => $entiteType, 'entite_id' => $entiteId], $utilisateur)) {
+            return 0;
+        }
         $id = self::creer((int) $utilisateur['id'], $filialeId, $type, $titre, $message, $lien, $entiteType, $entiteId);
 
         try {
             $appUrl = rtrim((string) \App\Core\Env::get('APP_URL', ''), '/');
+            if (!empty($utilisateur['organisation_id'])) {
+                $appUrl = rtrim(\App\Models\Organisation::urlBase((int) $utilisateur['organisation_id']), '/') ?: $appUrl;
+            }
             $lienComplet = $lien && $appUrl !== '' ? $appUrl . $lien : $lien;
             $corps = $message . ($lienComplet ? "\n\n" . $lienComplet : '');
             Mailer::envoyer((string) ($utilisateur['email'] ?? ''), $titre, $corps);
@@ -77,8 +84,68 @@ class Notification
         return $id;
     }
 
+
+    /**
+     * [08/10] Destinataires d'une notification liée à une filiale : utilisateurs actifs de
+     * l'organisation, ayant l'un des rôles donnés, qui ont accès à cette filiale.
+     */
+    public static function destinatairesFiliale(int $filialeId, array $roles, array $exclureIds = []): array
+    {
+        $filiale = Filiale::find($filialeId);
+        if (!$filiale || empty($roles)) {
+            return [];
+        }
+        $res = [];
+        foreach (Utilisateur::allForOrganisation((int) $filiale['organisation_id']) as $u) {
+            if ((int) ($u['actif'] ?? 1) !== 1 || !in_array($u['role'], $roles, true) || in_array((int) $u['id'], $exclureIds, true)) {
+                continue;
+            }
+            if (\App\Core\Permissions::seesAllFiliales($u['role']) || in_array($filialeId, Utilisateur::filialeIds((int) $u['id']), true)) {
+                $res[] = $u;
+            }
+        }
+        return $res;
+    }
+
+    /** Responsable du dossier s'il est actif, sinon propriétaires de la filiale. */
+    public static function destinatairesDossier(array $dossier, array $exclureIds = []): array
+    {
+        if (!empty($dossier['responsable_id'])) {
+            $u = Utilisateur::find((int) $dossier['responsable_id']);
+            if ($u && (int) ($u['actif'] ?? 1) === 1 && !in_array((int) $u['id'], $exclureIds, true)) {
+                return [$u];
+            }
+        }
+        return self::destinatairesFiliale((int) $dossier['filiale_id'], ['proprietaire'], $exclureIds);
+    }
+
+    /** Vrai si une notification identique (même type + entité) existe déjà depuis $jours jours. */
+    public static function existeRecente(int $utilisateurId, string $type, string $entiteType, int $entiteId, int $jours): bool
+    {
+        $stmt = Database::connection()->prepare(
+            'SELECT COUNT(*) FROM notifications WHERE utilisateur_id = ? AND type = ? AND entite_type = ? AND entite_id = ? AND created_at >= ?'
+        );
+        $stmt->execute([$utilisateurId, $type, $entiteType, $entiteId, date('Y-m-d H:i:s', time() - $jours * 86400)]);
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    /** Notifie plusieurs destinataires, sans jamais lever d'exception (best-effort). */
+    public static function notifierTous(array $destinataires, int $filialeId, string $type, string $titre, string $message, ?string $lien, string $entiteType, int $entiteId): void
+    {
+        foreach ($destinataires as $u) {
+            try {
+                self::notifier($u, $filialeId, $type, $titre, $message, $lien, $entiteType, $entiteId);
+            } catch (\Throwable $e) {
+                // une notification en échec ne doit jamais bloquer l'action métier
+            }
+        }
+    }
+
     public static function nonLuesCountFor(int $utilisateurId): int
     {
+        if (\App\Models\ActiviteAcces::restreint()) {
+            return count(array_filter(self::recentesFor($utilisateurId, 200), fn ($n) => (int) $n['lu'] === 0));
+        }
         $stmt = Database::connection()->prepare(
             'SELECT COUNT(*) FROM notifications WHERE utilisateur_id = ? AND lu = 0'
         );
@@ -88,11 +155,16 @@ class Notification
 
     public static function recentesFor(int $utilisateurId, int $limite = 20): array
     {
+        $restreint = \App\Models\ActiviteAcces::restreint();
         $stmt = Database::connection()->prepare(
-            'SELECT * FROM notifications WHERE utilisateur_id = ? ORDER BY created_at DESC, id DESC LIMIT ' . (int) $limite
+            'SELECT * FROM notifications WHERE utilisateur_id = ? ORDER BY created_at DESC, id DESC LIMIT ' . ($restreint ? max((int) $limite, 200) : (int) $limite)
         );
         $stmt->execute([$utilisateurId]);
-        return $stmt->fetchAll();
+        $rows = $stmt->fetchAll();
+        if ($restreint) {
+            $rows = array_slice(array_values(array_filter($rows, fn ($n) => \App\Models\ActiviteAcces::notificationVisible($n))), 0, (int) $limite);
+        }
+        return $rows;
     }
 
     public static function find(int $id): ?array

@@ -1,10 +1,10 @@
 <?php use App\Core\View; use App\Models\Parametres; ?>
-<h1>Paramètres de calcul</h1>
-<div class="subtitle">Valeurs par défaut utilisées pour préremplir le Simulateur de prix</div>
+<h1>Calcul des prix</h1>
+<div class="subtitle">Valeurs par défaut utilisées pour préremplir le Simulateur de prix. <a href="/index.php?r=parametres<?= !empty($filialeId) ? '&filiale_id=' . (int) $filialeId : '' ?>">← Paramètres</a></div>
 
 <?php if (count($filiales) > 1): ?>
 <form method="get" action="/index.php" style="margin-bottom:16px">
-  <input type="hidden" name="r" value="parametres">
+  <input type="hidden" name="r" value="parametres/calcul">
   <div class="form-group" style="max-width:280px">
     <label>Filiale</label>
     <select name="filiale_id" onchange="this.form.submit()">
@@ -20,7 +20,7 @@
   <div class="card"><div class="empty-state">Aucune filiale disponible.</div></div>
 <?php else: ?>
 <div class="card">
-<form method="post" action="/index.php?r=parametres">
+<form method="post" action="/index.php?r=parametres/calcul">
   <input type="hidden" name="csrf_token" value="<?= View::e($csrfToken) ?>">
   <input type="hidden" name="filiale_id" value="<?= $filialeId ?>">
 
@@ -80,7 +80,18 @@
     </div>
   </div>
 
-  <div class="alert" style="background:#eef2ff;color:#3730a3;padding:10px 14px;border-radius:8px;font-size:13px;margin-bottom:16px">
+  <h2 style="font-size:14px;color:#666;margin-top:8px">Droits sur les cotations</h2>
+  <div class="form-group">
+    <label style="display:flex;align-items:flex-start;gap:8px;font-weight:normal">
+      <input type="checkbox" name="commercial_peut_modifier_marge" value="1" style="margin-top:3px" <?= !empty($parametres['commercial_peut_modifier_marge']) ? 'checked' : '' ?>>
+      <span>
+        Autoriser le rôle Commercial à saisir/modifier la marge sur une cotation (montant d'achat, % de marge)
+        <div style="font-size:12px;color:#888;margin-top:2px">Par défaut (décoché), seuls Achats, Finance, Admin d'organisation et Propriétaire peuvent fixer la marge — le Commercial la voit sans pouvoir la modifier. Cochez pour autoriser aussi le Commercial, filiale par filiale.</div>
+      </span>
+    </label>
+  </div>
+
+  <div class="alert" style="background:#EAF5F7;color:#085560;padding:10px 14px;border-radius:8px;font-size:13px;margin-bottom:16px">
     Modifier ces valeurs ne recalcule jamais une simulation, une offre ou une commande déjà enregistrée — elles ne servent qu'à préremplir les futures simulations.
   </div>
 

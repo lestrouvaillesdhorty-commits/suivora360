@@ -29,9 +29,19 @@ class PartagePublicController
         }
 
         $consultation = ConsultationFournisseur::findWithDetails((int) $partage['consultation_id']);
+        ConsultationPartage::enregistrerAcces((int) $partage['id']);
+        View::renderPlain('partages/public', self::donneesRecap($partage, $consultation, false));
+    }
+
+    /**
+     * Données du récapitulatif tel que le fournisseur le voit. Partagé avec
+     * l'aperçu interne (qui n'incrémente pas le compteur d'accès).
+     */
+    public static function donneesRecap(array $partage, array $consultation, bool $apercu): array
+    {
         $dossier = Dossier::find((int) $consultation['dossier_id']);
         $demande = $dossier ? Demande::find((int) $dossier['demande_id']) : null;
-        $articles = $demande ? DemandeArticle::forDemande((int) $demande['id']) : [];
+        $articles = $demande ? ConsultationFournisseur::filtrerArticles($consultation, DemandeArticle::forDemande((int) $demande['id'])) : [];
 
         $piecesAutorisees = ConsultationPartage::piecesIds($partage);
         $pieces = [];
@@ -43,17 +53,40 @@ class PartagePublicController
             }
         }
 
-        ConsultationPartage::enregistrerAcces((int) $partage['id']);
+        $filiale = \App\Models\Filiale::find((int) ($consultation['filiale_id'] ?? 0)) ?: [];
+        $info = \App\Models\EntrepriseInfo::forFiliale((int) ($consultation['filiale_id'] ?? 0));
+        $emetteur = ['nom' => trim((string) ($info['raison_sociale'] ?? '')) ?: (string) ($filiale['nom'] ?? '')] + $info;
 
-        View::renderPlain('partages/public', [
+        $exp = null;
+        try {
+            $exp = $apercu ? \App\Core\Auth::user() : (!empty($partage['cree_par']) ? \App\Models\Utilisateur::find((int) $partage['cree_par']) : null);
+        } catch (\Throwable $e) { $exp = null; }
+        return [
+            'expediteur' => $exp ?: null,
+            'emetteur' => $emetteur,
+            'logoUri' => \App\Models\EntrepriseInfo::logoDataUri($emetteur),
             'partage' => $partage,
             'consultation' => $consultation,
             'dossier' => $dossier,
             'demande' => $demande,
             'articles' => $articles,
+            'detailsDemande' => $demande ? \App\Models\Demande::detailsTransmissibles($demande, (int) $partage['masquer_client'] === 1) : [],
             'pieces' => $pieces,
             'masquerClient' => (int) $partage['masquer_client'] === 1,
-        ]);
+            'apercu' => $apercu,
+        ];
+    }
+
+    /** PDF du récapitulatif, téléchargeable par le fournisseur avec son lien. */
+    public function pdf(array $params): void
+    {
+        $partage = $this->chargerPartageValide($params['token'] ?? '');
+        if (!$partage) {
+            $this->afficherLienInvalide();
+            return;
+        }
+        $consultation = ConsultationFournisseur::findWithDetails((int) $partage['consultation_id']);
+        \App\Services\RecapPdf::sortir(\App\Services\RecapPdf::generer(self::donneesRecap($partage, $consultation, false)), \App\Services\RecapPdf::nomFichier($consultation));
     }
 
     public function telechargerPiece(array $params): void
@@ -99,7 +132,7 @@ class PartagePublicController
             return null;
         }
         $partage = ConsultationPartage::findByToken($token);
-        if (!$partage || !ConsultationPartage::estValide($partage)) {
+        if (!$partage || ConsultationPartage::sansLien($partage) || !ConsultationPartage::estValide($partage)) {
             return null;
         }
         return $partage;

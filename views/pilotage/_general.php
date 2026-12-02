@@ -9,17 +9,21 @@ function pdDetailUrl(string $axe, $valeur, array $filters, string $qs): string {
     unset($params['periode_label']);
     return '/index.php?r=pilotage/detail&' . http_build_query($params);
 }
+function pdFiltreUrl(string $cle, $valeur, array $filters): string {
+    $p = array_intersect_key($filters, array_flip(['periode', 'date_debut', 'date_fin', 'activite', 'client_id', 'responsable_id', 'base', 'devise']));
+    $p[$cle] = (string) $valeur;
+    return '/index.php?r=pilotage&onglet=general&' . http_build_query($p);
+}
 ?>
 <div class="kpi-row">
   <div class="kpi-card clickable" onclick="window.location='<?= pdDetailUrl('tout', '', $filters, $qs) ?>'">
-    <div class="kpi-icon"><?= Icon::svg('bar-chart-2') ?></div>
+    <div class="kpi-icon blue"><?= Icon::svg('bar-chart-2') ?></div>
     <div class="kpi-body">
       <div class="kpi-label">Montant HT des commandes confirmées <span class="info-tip" data-tip="Somme du montant HT de la cotation liée à chaque commande créée sur la période (date de création de la commande). Une commande confirmée ne signifie pas qu'elle est payée.">i</span></div>
       <div class="kpi-value"><?= Pilotage::fmt($vg['montant_ht_commandes']['total'], $filters['devise']) ?></div>
       <div class="kpi-sub"><?= $vg['nb_commandes'] ?> commande(s) <?= Pilotage::badgeTendance($vg['montant_ht_commandes_tendance']) ?></div>
-      <?php if (!empty($vg['montant_ht_commandes']['non_convertis'])): ?>
-        <div class="kpi-warn"><?= Icon::svg('alert-triangle', 'icon', 12) ?> <?= array_sum(array_column($vg['montant_ht_commandes']['non_convertis'], 'n')) ?> montant(s) non converti(s)</div>
-      <?php endif; ?>
+      <?= Pilotage::avertissementNonConvertis($vg['montant_ht_commandes']['non_convertis']) ?>
+      <?= Pilotage::sparkline(array_column($vg['evolution_mensuelle'] ?? [], 'ventes'), '#2F6FED') ?>
     </div>
   </div>
 
@@ -29,9 +33,11 @@ function pdDetailUrl(string $axe, $valeur, array $filters, string $qs): string {
       <div class="kpi-label">Marge <?= $filters['base'] === 'previsionnel' ? 'prévisionnelle' : 'réalisée' ?> <span class="info-tip" data-tip="<?= $filters['base'] === 'previsionnel' ? 'Somme de la marge des cotations acceptées sur la période (date d\'acceptation non trackée séparément : date de création de la cotation utilisée).' : 'Somme de la marge des cotations acceptées et facturées (facture émise, non annulée) sur la période. Chaque cotation comptée une seule fois même si plusieurs factures y sont rattachées.' ?>">i</span></div>
       <div class="kpi-value"><?= Pilotage::fmt($vg['marge']['montant']['total'], $filters['devise']) ?></div>
       <div class="kpi-sub"><?= Pilotage::badgeTendance($vg['marge_tendance']) ?></div>
+      <?= Pilotage::avertissementNonConvertis($vg['marge']['montant']['non_convertis']) ?>
       <?php if (!empty($vg['marge']['non_renseignees'])): ?>
         <div class="kpi-warn"><?= Icon::svg('alert-triangle', 'icon', 12) ?> <?= $vg['marge']['non_renseignees'] ?> cotation(s) sans montant d'achat renseigné — marge non calculable, exclue(s) du total</div>
       <?php endif; ?>
+      <?= Pilotage::sparkline(array_column($vg['evolution_mensuelle'] ?? [], 'marge'), '#1FA463') ?>
       <?php if ($vg['marge']['encaissements']): ?>
         <div class="kpi-sub">Dont encaissé (factures payées) : <?= Pilotage::fmt($vg['marge']['encaissements']['total'], $filters['devise']) ?></div>
       <?php endif; ?>
@@ -39,7 +45,7 @@ function pdDetailUrl(string $axe, $valeur, array $filters, string $qs): string {
   </div>
 
   <div class="kpi-card">
-    <div class="kpi-icon blue"><?= Icon::svg('percent') ?></div>
+    <div class="kpi-icon violet"><?= Icon::svg('percent') ?></div>
     <div class="kpi-body">
       <div class="kpi-label">Taux de transformation des cotations <span class="info-tip" data-tip="Cotations acceptées ÷ cotations soumises (envoyées + acceptées + refusées) sur la période, chaque cotation comptée une seule fois.">i</span></div>
       <div class="kpi-value"><?= Pilotage::fmtPct($vg['transformation']['taux']) ?></div>
@@ -53,6 +59,7 @@ function pdDetailUrl(string $axe, $valeur, array $filters, string $qs): string {
       <div class="kpi-label">Valeur des dossiers actifs <span class="info-tip" data-tip="Photographie à date : somme de la dernière cotation acceptée de chaque dossier actuellement actif. Ne dépend pas de la période sélectionnée (seuls activité/responsable s'appliquent).">i</span></div>
       <div class="kpi-value"><?= Pilotage::fmt($vg['valeur_dossiers_actifs']['total'], $filters['devise']) ?></div>
       <div class="kpi-sub">Indépendant de la période</div>
+      <?= Pilotage::avertissementNonConvertis($vg['valeur_dossiers_actifs']['non_convertis']) ?>
     </div>
   </div>
 </div>
@@ -103,7 +110,7 @@ function pdDetailUrl(string $axe, $valeur, array $filters, string $qs): string {
         </div>
         <div class="donut-legend">
           <?php foreach ($vg['repartition_activite']['lignes'] as $i => $l): ?>
-            <div class="leg-item" onclick="window.location='<?= pdDetailUrl('activite', $l['activite'], $filters, $qs) ?>'">
+            <div class="leg-item" style="cursor:pointer" title="Filtrer toute la page sur cette activité" onclick="window.location='<?= pdFiltreUrl('activite', $l['activite'], $filters) ?>'">
               <span class="dot" style="background:<?= Pilotage::couleurPour($i) ?>"></span>
               <?= View::e($l['activite']) ?>
               <span class="leg-val"><?= $l['part'] ?>%</span>
@@ -111,6 +118,7 @@ function pdDetailUrl(string $axe, $valeur, array $filters, string $qs): string {
           <?php endforeach; ?>
         </div>
       </div>
+      <?= Pilotage::avertissementNonConvertis($vg['repartition_activite']['non_convertis']) ?>
     <?php endif; ?>
   </div>
 </div>
@@ -153,20 +161,48 @@ function pdDetailUrl(string $axe, $valeur, array $filters, string $qs): string {
   </div>
 </div>
 
+<?php if (!empty($vg['entonnoir'])): ?>
+<div class="chart-row">
+  <?php $etapes = $vg['entonnoir']; include __DIR__ . '/_entonnoir.php'; ?>
+  <div class="card">
+    <h2>Résultats par client</h2>
+    <?php if (empty($vg['resultats_client']['lignes'])): ?>
+      <div class="empty-state">Aucune commande confirmée sur la période.</div>
+    <?php else: ?>
+      <table class="pilotage-table responsive-cards">
+        <thead><tr><th>Client</th><th class="num">Commandes</th><th class="num">Montant HT</th><th class="num">Marge</th><th class="num">Marge / ventes</th></tr></thead>
+        <tbody>
+        <?php foreach (array_slice($vg['resultats_client']['lignes'], 0, 10) as $r): ?>
+          <tr class="row-clickable" <?= !empty($r['cle_id']) ? 'title="Filtrer toute la page sur ce client" onclick="window.location=\'' . pdFiltreUrl('client_id', $r['cle_id'], $filters) . '\'"' : '' ?>>
+            <td data-label="Client"><?= View::e($r['activite']) ?></td>
+            <td data-label="Commandes" class="num"><?= $r['commandes'] ?></td>
+            <td data-label="Montant HT" class="num"><?= Pilotage::fmt($r['ventes_ht'], $filters['devise']) ?><?= Pilotage::noteNonConvertis($r['ventes_non_convertis']) ?></td>
+            <td data-label="Marge" class="num"><?= Pilotage::fmt($r['marge'], $filters['devise']) ?></td>
+            <td data-label="Marge / ventes" class="num"><?= Pilotage::fmtPct($r['marge_pct']) ?></td>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
+      <?php if (count($vg['resultats_client']['lignes']) > 10): ?><div class="kpi-note">10 premiers clients sur <?= count($vg['resultats_client']['lignes']) ?>, classés par montant.</div><?php endif; ?>
+    <?php endif; ?>
+  </div>
+</div>
+<?php endif; ?>
+
 <div class="card">
   <h2>Résultats par activité</h2>
   <?php if (empty($vg['resultats_activite']['lignes'])): ?>
     <div class="empty-state">Aucune commande confirmée sur la période sélectionnée.</div>
   <?php else: ?>
     <table class="pilotage-table responsive-cards">
-      <thead><tr><th>Activité</th><th class="num">Commandes</th><th class="num">Montant HT</th><th class="num">Marge</th><th class="num">Marge / ventes HT</th><th class="col-arrow"></th></tr></thead>
+      <thead><tr><th>Activité</th><th class="num">Commandes</th><th class="num">Montant HT</th><th class="num">Marge sur commandes confirmées <span class="info-tip" data-tip="Toujours calculée sur les commandes confirmées de la période. La carte « Marge » en haut de page suit la base choisie (prévisionnelle ou réalisée) : les deux chiffres peuvent donc différer.">i</span></th><th class="num">Marge / ventes HT</th><th class="col-arrow"></th></tr></thead>
       <tbody>
         <?php foreach ($vg['resultats_activite']['lignes'] as $r): ?>
         <tr class="row-clickable" onclick="window.location='<?= pdDetailUrl('activite', $r['activite'], $filters, $qs) ?>'">
           <td data-label="Activité"><?= View::e($r['activite']) ?></td>
           <td data-label="Commandes" class="num"><?= $r['commandes'] ?></td>
-          <td data-label="Montant HT" class="num"><?= Pilotage::fmt($r['ventes_ht'], $filters['devise']) ?></td>
-          <td data-label="Marge" class="num"><?= Pilotage::fmt($r['marge'], $filters['devise']) ?><?php if ($r['marge_manquante'] > 0): ?><br><span class="cell-na"><?= $r['marge_manquante'] ?> non renseignée(s)</span><?php endif; ?></td>
+          <td data-label="Montant HT" class="num"><?= Pilotage::fmt($r['ventes_ht'], $filters['devise']) ?><?= Pilotage::noteNonConvertis($r['ventes_non_convertis']) ?></td>
+          <td data-label="Marge sur commandes confirmées" class="num"><?= Pilotage::fmt($r['marge'], $filters['devise']) ?><?= Pilotage::noteNonConvertis($r['marge_non_convertis']) ?><?php if ($r['marge_manquante'] > 0): ?><br><span class="cell-na"><?= $r['marge_manquante'] ?> non renseignée(s)</span><?php endif; ?></td>
           <td data-label="Marge/Ventes HT" class="num"><?= Pilotage::fmtPct($r['marge_pct']) ?></td>
           <td class="col-arrow"><?= Icon::rowArrow() ?></td>
         </tr>
@@ -174,13 +210,13 @@ function pdDetailUrl(string $axe, $valeur, array $filters, string $qs): string {
         <tr class="row-total">
           <td>Total</td>
           <td class="num"><?= $vg['resultats_activite']['total']['commandes'] ?></td>
-          <td class="num"><?= Pilotage::fmt($vg['resultats_activite']['total']['ventes_ht'], $filters['devise']) ?></td>
-          <td class="num"><?= Pilotage::fmt($vg['resultats_activite']['total']['marge'], $filters['devise']) ?></td>
+          <td class="num"><?= Pilotage::fmt($vg['resultats_activite']['total']['ventes_ht'], $filters['devise']) ?><?= Pilotage::noteNonConvertis($vg['resultats_activite']['total']['ventes_non_convertis']) ?></td>
+          <td class="num"><?= Pilotage::fmt($vg['resultats_activite']['total']['marge'], $filters['devise']) ?><?= Pilotage::noteNonConvertis($vg['resultats_activite']['total']['marge_non_convertis']) ?></td>
           <td class="num"><?= Pilotage::fmtPct($vg['resultats_activite']['total']['marge_pct']) ?></td>
           <td></td>
         </tr>
       </tbody>
     </table>
-    <div class="kpi-note">Pourcentage global calculé à partir des totaux (pas de la moyenne des lignes). Cliquez une ligne pour voir le détail des opérations.</div>
+    <div class="kpi-note">Pourcentage global calculé à partir des totaux (pas de la moyenne des lignes). La marge de ce tableau porte toujours sur les commandes confirmées, alors que la carte « Marge » suit la base choisie (prévisionnelle ou réalisée). Cliquez une ligne pour voir le détail des opérations.</div>
   <?php endif; ?>
 </div>

@@ -14,23 +14,25 @@ function paDetailUrl(string $axe, $valeur, array $filters, string $qs): string {
 ?>
 <div class="kpi-row">
   <div class="kpi-card">
-    <div class="kpi-icon"><?= Icon::svg('bar-chart-2') ?></div>
+    <div class="kpi-icon blue"><?= Icon::svg('bar-chart-2') ?></div>
     <div class="kpi-body">
       <div class="kpi-label">Ventes HT <span class="info-tip" data-tip="Montant HT des cotations liées aux commandes confirmées sur la période, même population que la Vue générale.">i</span></div>
       <div class="kpi-value"><?= Pilotage::fmt($total['ventes_ht'], $filters['devise']) ?></div>
       <div class="kpi-sub"><?= Pilotage::badgeTendance($ad['tendances']['ventes_ht'] ?? null) ?></div>
+      <?= Pilotage::avertissementNonConvertis($total['ventes_non_convertis']) ?>
     </div>
   </div>
   <div class="kpi-card">
     <div class="kpi-icon green"><?= Icon::svg('pie-chart') ?></div>
     <div class="kpi-body">
-      <div class="kpi-label">Marge</div>
+      <div class="kpi-label">Marge sur commandes confirmées</div>
       <div class="kpi-value"><?= Pilotage::fmt($total['marge'], $filters['devise']) ?></div>
       <div class="kpi-sub"><?= Pilotage::badgeTendance($ad['tendances']['marge'] ?? null) ?></div>
+      <?= Pilotage::avertissementNonConvertis($total['marge_non_convertis']) ?>
     </div>
   </div>
   <div class="kpi-card">
-    <div class="kpi-icon blue"><?= Icon::svg('percent') ?></div>
+    <div class="kpi-icon violet"><?= Icon::svg('percent') ?></div>
     <div class="kpi-body">
       <div class="kpi-label">Marge / ventes HT</div>
       <div class="kpi-value"><?= Pilotage::fmtPct($total['marge_pct']) ?></div>
@@ -55,11 +57,11 @@ function paDetailUrl(string $axe, $valeur, array $filters, string $qs): string {
       <?= Pilotage::svgBarChart(
         array_column($lignes, 'activite'),
         ['Ventes HT' => array_column($lignes, 'ventes_ht'), 'Marge' => array_column($lignes, 'marge')],
-        ['Ventes HT' => '#5036F5', 'Marge' => '#14b8a6']
+        ['Ventes HT' => '#2F6FED', 'Marge' => '#1FA463']
       ) ?>
       <div class="linechart-legend" style="margin-top:14px">
-        <span class="leg-item"><span class="dot" style="background:#5036F5"></span>Ventes HT</span>
-        <span class="leg-item"><span class="dot" style="background:#14b8a6"></span>Marge</span>
+        <span class="leg-item"><span class="dot" style="background:#2F6FED"></span>Ventes HT</span>
+        <span class="leg-item"><span class="dot" style="background:#1FA463"></span>Marge</span>
       </div>
       <div class="kpi-note">Détail et accès par activité dans le tableau "Résultats par activité" ci-dessous.</div>
     <?php endif; ?>
@@ -85,8 +87,13 @@ function paDetailUrl(string $axe, $valeur, array $filters, string $qs): string {
           <?php endforeach; ?>
         </div>
       </div>
+      <?= Pilotage::avertissementNonConvertis($total['ventes_non_convertis']) ?>
     <?php endif; ?>
   </div>
+</div>
+
+<div class="chart-row">
+  <?php $etapes = $ad['entonnoir']; include __DIR__ . '/_entonnoir.php'; ?>
 </div>
 
 <div class="card">
@@ -101,8 +108,8 @@ function paDetailUrl(string $axe, $valeur, array $filters, string $qs): string {
         <tr class="row-clickable" onclick="window.location='<?= paDetailUrl('activite', $r['activite'], $filters, $qs) ?>'">
           <td data-label="Activité"><?= View::e($r['activite']) ?></td>
           <td data-label="Commandes" class="num"><?= $r['commandes'] ?></td>
-          <td data-label="Ventes HT" class="num"><?= Pilotage::fmt($r['ventes_ht'], $filters['devise']) ?></td>
-          <td data-label="Marge" class="num"><?= Pilotage::fmt($r['marge'], $filters['devise']) ?></td>
+          <td data-label="Ventes HT" class="num"><?= Pilotage::fmt($r['ventes_ht'], $filters['devise']) ?><?= Pilotage::noteNonConvertis($r['ventes_non_convertis']) ?></td>
+          <td data-label="Marge" class="num"><?= Pilotage::fmt($r['marge'], $filters['devise']) ?><?= Pilotage::noteNonConvertis($r['marge_non_convertis']) ?></td>
           <td data-label="Marge/Ventes HT" class="num"><?= Pilotage::fmtPct($r['marge_pct']) ?></td>
           <td data-label="Part des ventes" class="num"><?= $r['part_ventes'] ?> %</td>
           <td class="col-arrow"><?= Icon::rowArrow() ?></td>
@@ -111,8 +118,8 @@ function paDetailUrl(string $axe, $valeur, array $filters, string $qs): string {
         <tr class="row-total">
           <td>Total</td>
           <td class="num"><?= $total['commandes'] ?></td>
-          <td class="num"><?= Pilotage::fmt($total['ventes_ht'], $filters['devise']) ?></td>
-          <td class="num"><?= Pilotage::fmt($total['marge'], $filters['devise']) ?></td>
+          <td class="num"><?= Pilotage::fmt($total['ventes_ht'], $filters['devise']) ?><?= Pilotage::noteNonConvertis($total['ventes_non_convertis']) ?></td>
+          <td class="num"><?= Pilotage::fmt($total['marge'], $filters['devise']) ?><?= Pilotage::noteNonConvertis($total['marge_non_convertis']) ?></td>
           <td class="num"><?= Pilotage::fmtPct($total['marge_pct']) ?></td>
           <td class="num">100 %</td>
           <td></td>
@@ -132,7 +139,12 @@ foreach ($lignes as $r) {
 <div class="card">
   <h2>Détail de l'activité</h2>
   <?php if (!$ligneDetail): ?>
-    <div class="empty-state">Sélectionnez une activité dans le filtre pour voir son détail.</div>
+    <?php /* [corrigé 03/10] $lignes ne contient que les activités ayant au
+       moins une commande sur la période : une activité explicitement
+       sélectionnée mais sans commande sur la période n'y figure jamais,
+       et affichait à tort le même message "Sélectionnez..." que l'absence
+       de sélection — distingué ici des deux cas réels. */ ?>
+    <div class="empty-state"><?= $filters['activite'] ? "Aucune commande sur cette activité pour la période sélectionnée." : "Sélectionnez une activité dans le filtre pour voir son détail." ?></div>
   <?php else: ?>
     <div class="detail-panel-head">
       <div class="kpi-icon" style="width:52px;height:52px"><?= Icon::svg('package', 'icon', 24) ?></div>
@@ -152,3 +164,35 @@ foreach ($lignes as $r) {
     <a href="<?= paDetailUrl('activite', $ligneDetail['activite'], $filters, $qs) ?>" class="btn btn-pilotage" style="margin-top:16px;display:flex;justify-content:center">Ouvrir les opérations <?= Icon::svg('arrow-right', 'icon', 15) ?></a>
   <?php endif; ?>
 </div>
+
+<?php
+$ficheExp = null;
+try {
+    if ($activiteDetail && \App\Models\Dossier::deduireType((string) $activiteDetail) === 'transport_logistique' && class_exists(\App\Models\Expedition::class) && \App\Models\Expedition::disponible()) {
+        $ficheExp = \App\Models\Expedition::fiche(\App\Core\Auth::user(), $filters['date_debut'] ?? null, $filters['date_fin'] ?? null, !empty($filters['filiale_id']) ? (int) $filters['filiale_id'] : null);
+    }
+} catch (\Throwable $eFx) { $ficheExp = null; }
+if ($ficheExp):
+    $parDev = function (array $m) { $o = []; foreach ($m as $dv => $v) { $o[] = number_format((float) $v, 0, ',', ' ') . ' ' . View::e($dv); } return $o ? implode(' + ', $o) : '—'; };
+    $voitM = \App\Core\Permissions::canSeeMarges(\App\Core\Auth::user()['role']);
+?>
+<div class="card">
+  <h2>Groupage et transport : expéditions de la période</h2>
+  <?php if ($ficheExp['nb'] === 0): ?>
+    <div class="empty-state">Aucune expédition sur cette période.</div>
+  <?php else: ?>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">
+    <div><div class="hint">Expéditions</div><strong style="font-size:1.4em"><?= (int) $ficheExp['nb'] ?></strong></div>
+    <div><div class="hint">Remplissage moyen</div><strong style="font-size:1.4em"><?= $ficheExp['remplissage'] !== null ? (int) $ficheExp['remplissage'] . ' %' : '—' ?></strong></div>
+    <div><div class="hint">m³ vendus</div><strong style="font-size:1.4em"><?= number_format($ficheExp['m3'], 1, ',', ' ') ?></strong></div>
+    <div><div class="hint">Expéditions en retard</div><strong style="font-size:1.4em"><?= (int) $ficheExp['retard'] ?></strong></div>
+    <?php if ($voitM): ?>
+    <div><div class="hint">Résultat des expéditions</div><strong style="font-size:1.2em"><?= $parDev($ficheExp['marge']) ?></strong></div>
+    <div><div class="hint">Marge par expédition</div><strong style="font-size:1.2em"><?= $parDev($ficheExp['marge_moy']) ?></strong></div>
+    <div><div class="hint">Coût de la place libre</div><strong style="font-size:1.2em"><?= $parDev($ficheExp['libre']) ?></strong></div>
+    <?php endif; ?>
+  </div>
+  <div class="hint" style="margin-top:10px">Chaque devise est comptée à part. <a href="/index.php?r=expeditions&statut=toutes">Voir les expéditions</a></div>
+  <?php endif; ?>
+</div>
+<?php endif; ?>

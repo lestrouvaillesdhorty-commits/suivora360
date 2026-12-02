@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Core\Database;
+use App\Core\Icon;
 
 /**
  * Module Pilotage v2 — trois onglets (Vue générale / Activités / Collaborateurs).
@@ -198,7 +199,7 @@ class Pilotage
     }
 
     /** Palette stable (même couleur pour une même série d'un rendu à l'autre). */
-    public const PALETTE = ['#5036F5', '#10b981', '#f59e0b', '#ef4444', '#0ea5e9', '#8b5cf6', '#ec4899', '#14b8a6'];
+    public const PALETTE = ['#2F6FED', '#1FA463', '#F57C2B', '#7C5CE0', '#E5484D', '#0B9AAE', '#FFC83D', '#D6409F'];
 
     public static function couleurPour(int $index): string
     {
@@ -383,21 +384,57 @@ class Pilotage
     {
         $periode = in_array($input['periode'] ?? '', array_keys(self::PERIODES), true) ? $input['periode'] : 'mois';
         $base = in_array($input['base'] ?? '', array_keys(self::BASES), true) ? $input['base'] : 'previsionnel';
-        $devise = trim($input['devise'] ?? '') ?: 'EUR';
+        $devise = trim(self::champScalaire($input['devise'] ?? '')) ?: 'EUR';
 
-        [$dateDebut, $dateFin, $periodeLabel] = self::bornesPeriode($periode, $input['date_debut'] ?? '', $input['date_fin'] ?? '');
+        [$dateDebut, $dateFin, $periodeLabel] = self::bornesPeriode(
+            $periode,
+            self::dateValide($input['date_debut'] ?? ''),
+            self::dateValide($input['date_fin'] ?? '')
+        );
 
         return [
             'periode' => $periode,
             'periode_label' => $periodeLabel,
             'date_debut' => $dateDebut,
             'date_fin' => $dateFin,
-            'activite' => trim($input['activite'] ?? ''),
-            'responsable_id' => $input['responsable_id'] ?? '',
+            'activite' => trim(self::champScalaire($input['activite'] ?? '')),
+            'client_id' => preg_replace('/\D/', '', self::champScalaire($input['client_id'] ?? '')),
+            'responsable_id' => self::champScalaire($input['responsable_id'] ?? ''),
             'base' => $base,
             'devise' => $devise,
             'role' => in_array($input['role'] ?? '', array_keys(self::ROLES_COLLABORATEUR), true) ? $input['role'] : 'commercial',
+            // Onglet Collaborateurs : sélection de personnes à afficher (vide = tous ceux qui ont des ventes).
+            'collab_ids' => array_values(array_unique(array_filter(array_map('intval', is_array($input['collab'] ?? null) ? $input['collab'] : []), fn($i) => $i > 0))),
         ];
+    }
+
+    /**
+     * Un filtre reçu depuis $_GET peut être un tableau (ex. ?responsable_id[]=1
+     * dans l'URL) au lieu de la chaîne attendue — PDO lève alors un warning
+     * "Array to string conversion" en paramètre de requête préparée. On
+     * neutralise cette entrée en chaîne vide plutôt que de la laisser remonter
+     * telle quelle jusqu'à la requête SQL.
+     */
+    private static function champScalaire($valeur): string
+    {
+        return is_scalar($valeur) ? (string) $valeur : '';
+    }
+
+    /**
+     * Valide qu'une date saisie (ex. ?date_debut=...) est bien une date
+     * Y-m-d réelle avant de l'utiliser. Une date invalide ou absente est
+     * neutralisée en chaîne vide : bornesPeriode() applique alors son
+     * défaut (début du mois / aujourd'hui) au lieu de fabriquer une date
+     * du type 1970-01-01 via strtotime(false).
+     */
+    private static function dateValide($valeur): string
+    {
+        $valeur = self::champScalaire($valeur);
+        if ($valeur === '') {
+            return '';
+        }
+        $ts = strtotime($valeur);
+        return $ts !== false ? date('Y-m-d', $ts) : '';
     }
 
     private static function bornesPeriode(string $periode, string $debutSaisi, string $finSaisi): array
@@ -448,6 +485,13 @@ class Pilotage
         foreach ($stmt->fetchAll() as $row) {
             $out[(int) $row['filiale_id']] = $row;
         }
+        // Entreprise dont les paramètres n'ont jamais été enregistrés : on applique le taux par défaut
+        // (parité fixe officielle 1 € = 655,957 FCFA), comme à la création des cotations, au lieu d'exclure les montants en FCFA.
+        foreach ($filialeIds as $fid) {
+            if (!isset($out[(int) $fid]) || empty($out[(int) $fid]['taux_eur_fcfa'])) {
+                $out[(int) $fid] = ['filiale_id' => (int) $fid, 'taux_eur_fcfa' => \App\Models\Parametres::DEFAUTS['taux_eur_fcfa'], 'taux_date_maj' => null];
+            }
+        }
         return $out;
     }
 
@@ -462,6 +506,10 @@ class Pilotage
     {
         $origine = strtoupper(trim($deviseOrigine)) ?: 'EUR';
         $cible = strtoupper(trim($deviseCible)) ?: 'EUR';
+        // XAF (CEMAC), XOF (UEMOA) et CFA sont des francs CFA à parité fixe : même devise pour le calcul.
+        $origineAffichee = $origine;
+        if (in_array($origine, ['XAF', 'XOF', 'CFA'], true)) { $origine = 'FCFA'; }
+        if (in_array($cible, ['XAF', 'XOF', 'CFA'], true)) { $cible = 'FCFA'; }
 
         if ($origine === $cible) {
             return ['montant' => $montant, 'convertible' => true, 'taux' => 1.0, 'taux_date' => null, 'devise_origine' => $origine];
@@ -485,6 +533,45 @@ class Pilotage
             return ['montant' => $taux > 0 ? $montant / $taux : null, 'convertible' => $taux > 0, 'taux' => $taux, 'taux_date' => $param['taux_date_maj'], 'devise_origine' => $origine];
         }
         return ['montant' => null, 'convertible' => false, 'taux' => null, 'taux_date' => null, 'devise_origine' => $origine];
+    }
+
+    /** Fusionne plusieurs listes « non convertis » ([devise => ['n'=>, 'total'=>]]) en une seule. */
+    public static function fusionnerNonConvertis(array ...$listes): array
+    {
+        $out = [];
+        foreach ($listes as $liste) {
+            foreach ($liste as $devise => $d) {
+                $out[$devise] = $out[$devise] ?? ['n' => 0, 'total' => 0.0];
+                $out[$devise]['n'] += (int) $d['n'];
+                $out[$devise]['total'] += (float) $d['total'];
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Signal « montants non convertis » : un montant dont la devise ne peut pas
+     * être convertie vers la devise d'affichage est EXCLU du total (jamais
+     * additionné tel quel). Ce signal doit apparaître partout où un total est
+     * affiché, pour que l'utilisateur sache toujours qu'un montant est exclu.
+     */
+    public static function avertissementNonConvertis(array $nonConvertis): string
+    {
+        if (empty($nonConvertis)) {
+            return '';
+        }
+        $n = array_sum(array_column($nonConvertis, 'n'));
+        return '<div class="kpi-warn">' . Icon::svg('alert-triangle', 'icon', 12) . ' ' . $n . ' montant(s) non converti(s), exclu(s) du total</div>';
+    }
+
+    /** Version compacte pour une cellule de tableau. */
+    public static function noteNonConvertis(array $nonConvertis): string
+    {
+        if (empty($nonConvertis)) {
+            return '';
+        }
+        $n = array_sum(array_column($nonConvertis, 'n'));
+        return '<br><span class="cell-na">' . $n . ' non converti(s)</span>';
     }
 
     /**
@@ -538,7 +625,7 @@ class Pilotage
                        co.id AS cotation_id, co.montant_total, co.marge_montant, co.devise,
                        d.id AS dossier_id, d.reference AS dossier_reference, d.objet AS dossier_objet, d.responsable_id, d.filiale_id,
                        COALESCE(dm.activite,'') AS activite,
-                       cl.nom AS client_nom
+                       cl.nom AS client_nom, cl.id AS client_id
                 FROM commandes cmd
                 INNER JOIN cotations co ON co.id = cmd.cotation_id
                 INNER JOIN dossiers d ON d.id = cmd.dossier_id
@@ -551,6 +638,10 @@ class Pilotage
         if (!empty($filters['activite'])) {
             $sql .= ' AND dm.activite = ?';
             $params[] = $filters['activite'];
+        }
+        if (!empty($filters['client_id'])) {
+            $sql .= ' AND cl.id = ?';
+            $params[] = $filters['client_id'];
         }
         if (!empty($filters['responsable_id'])) {
             $sql .= ' AND d.responsable_id = ?';
@@ -603,6 +694,7 @@ class Pilotage
         $resultatsActivite = self::tableauResultatsActivite($lignesCommandes, $filters['devise'], $filialeIds);
         $resultatsActivitePrec = self::detailParActivite($lignesCommandesPrec, $filters['devise'], $filialeIds);
 
+        $statutsCot = self::cotationsParStatut($user, $filters);
         return [
             'montant_ht_commandes' => $montantHtCommandes,
             'montant_ht_commandes_tendance' => self::tendance($montantHtCommandes['total'], $montantHtPrec['total']),
@@ -614,10 +706,12 @@ class Pilotage
             'valeur_dossiers_actifs' => $valeurActive,
             'evolution_mensuelle' => self::evolutionMensuelle($user, $filters, 6),
             'repartition_activite' => self::repartitionParActivite($lignesCommandes, $filters['devise'], $filialeIds),
-            'cotations_statuts' => self::cotationsParStatut($user, $filters),
+            'cotations_statuts' => $statutsCot,
             'cotations_urgentes' => self::cotationsEnAttenteUrgentes($user, $filters, 7),
             'delais' => self::delaisMoyens($user, $filters),
             'resultats_activite' => $resultatsActivite,
+            'resultats_client' => self::resultatsParClient($lignesCommandes, $filters['devise'], $filialeIds),
+            'entonnoir' => self::entonnoir($user, $filters, $statutsCot, count($lignesCommandes)),
             'recommandations' => self::recommandationsRentabilite($resultatsActivite, $resultatsActivitePrec, $transformation, $transformationTendance),
         ];
     }
@@ -645,6 +739,10 @@ class Pilotage
         if (!empty($filters['activite'])) {
             $sql .= ' AND dm.activite = ?';
             $params[] = $filters['activite'];
+        }
+        if (!empty($filters['client_id'])) {
+            $sql .= ' AND dm.client_id = ?';
+            $params[] = $filters['client_id'];
         }
         if (!empty($filters['responsable_id'])) {
             $sql .= ' AND d.responsable_id = ?';
@@ -694,6 +792,10 @@ class Pilotage
         if (!empty($filters['activite'])) {
             $sql .= ' AND dm.activite = ?';
             $params[] = $filters['activite'];
+        }
+        if (!empty($filters['client_id'])) {
+            $sql .= ' AND dm.client_id = ?';
+            $params[] = $filters['client_id'];
         }
         if (!empty($filters['responsable_id'])) {
             $sql .= ' AND d.responsable_id = ?';
@@ -769,6 +871,10 @@ class Pilotage
             $sql .= ' AND dm.activite = ?';
             $params[] = $filters['activite'];
         }
+        if (!empty($filters['client_id'])) {
+            $sql .= ' AND dm.client_id = ?';
+            $params[] = $filters['client_id'];
+        }
         if (!empty($filters['responsable_id'])) {
             $sql .= ' AND d.responsable_id = ?';
             $params[] = $filters['responsable_id'];
@@ -813,6 +919,10 @@ class Pilotage
             $sql .= ' AND dm.activite = ?';
             $params[] = $filters['activite'];
         }
+        if (!empty($filters['client_id'])) {
+            $sql .= ' AND dm.client_id = ?';
+            $params[] = $filters['client_id'];
+        }
         if (!empty($filters['responsable_id'])) {
             $sql .= ' AND d.responsable_id = ?';
             $params[] = $filters['responsable_id'];
@@ -848,7 +958,7 @@ class Pilotage
             ];
         }
         usort($rows, fn($a, $b) => $b['montant'] <=> $a['montant']);
-        return ['total' => $totalGeneral, 'lignes' => $rows];
+        return ['total' => $totalGeneral, 'lignes' => $rows, 'non_convertis' => self::fusionnerNonConvertis(...array_column($rows, 'non_convertis'))];
     }
 
     /** Cotations par statut (émises/acceptées/refusées/en attente) sur la période — pour le graphique dédié. */
@@ -869,6 +979,10 @@ class Pilotage
         if (!empty($filters['activite'])) {
             $sql .= ' AND dm.activite = ?';
             $params[] = $filters['activite'];
+        }
+        if (!empty($filters['client_id'])) {
+            $sql .= ' AND dm.client_id = ?';
+            $params[] = $filters['client_id'];
         }
         if (!empty($filters['responsable_id'])) {
             $sql .= ' AND d.responsable_id = ?';
@@ -909,6 +1023,10 @@ class Pilotage
         if (!empty($filters['activite'])) {
             $sql .= ' AND activite = ?';
             $params[] = $filters['activite'];
+        }
+        if (!empty($filters['client_id'])) {
+            $sql .= ' AND client_id = ?';
+            $params[] = $filters['client_id'];
         }
         if (!empty($filters['responsable_id'])) {
             $sql .= ' AND responsable_id = ?';
@@ -989,12 +1107,103 @@ class Pilotage
         return self::detailParActivite($lignesCommandes, $devise, $filialeIds);
     }
 
-    private static function detailParActivite(array $lignesCommandes, string $devise, array $filialeIds): array
+    /** Clients proposés dans le filtre du Pilotage (filiales visibles). */
+    public static function clientsFiltre(array $user): array
+    {
+        $ids = Filiale::visibleIdsFor($user);
+        if (!$ids) {
+            return [];
+        }
+        $ph = implode(',', array_fill(0, count($ids), '?'));
+        $st = Database::connection()->prepare("SELECT id, nom FROM clients WHERE filiale_id IN ($ph) ORDER BY nom");
+        $st->execute($ids);
+        return $st->fetchAll();
+    }
+
+    /** Mini-courbe de tendance (SVG), à partir d'une série de valeurs. */
+    public static function sparkline(array $valeurs, string $couleur): string
+    {
+        $v = array_values(array_map('floatval', $valeurs));
+        if (count($v) < 2) {
+            return '';
+        }
+        $min = min($v);
+        $max = max($v);
+        $pts = [];
+        $n = count($v);
+        foreach ($v as $i => $x) {
+            $px = round($i / ($n - 1) * 160, 1);
+            $py = $max > $min ? round(32 - ($x - $min) / ($max - $min) * 28, 1) : 18;
+            $pts[] = $px . ',' . $py;
+        }
+        return '<svg class="kpi-spark" viewBox="0 0 160 36" preserveAspectRatio="none" role="img" aria-label="Tendance sur les derniers mois"><polyline fill="none" stroke="' . $couleur . '" stroke-width="2" points="' . implode(' ', $pts) . '"/></svg>';
+    }
+
+    /** Résultats par client (même calcul que par activité, regroupé sur le nom du client). */
+    public static function resultatsParClient(array $lignesCommandes, string $devise, array $filialeIds): array
+    {
+        return self::detailParActivite($lignesCommandes, $devise, $filialeIds, 'client_nom');
+    }
+
+    /**
+     * Entonnoir commercial de la période : demandes reçues, dossiers ouverts, devis envoyés, devis acceptés,
+     * commandes. Respecte activité et responsable.
+     */
+    public static function entonnoir(array $user, array $filters, array $statutsCotations, int $nbCommandes): array
+    {
+        $filialeIds = Filiale::visibleIdsFor($user);
+        $nbDemandes = 0;
+        $nbDossiers = 0;
+        if ($filialeIds) {
+            $ph = implode(',', array_fill(0, count($filialeIds), '?'));
+            $pdo = Database::connection();
+            $bornes = [$filters['date_debut'] . ' 00:00:00', $filters['date_fin'] . ' 23:59:59'];
+            $sql = "SELECT COUNT(*) FROM demandes dm WHERE dm.filiale_id IN ($ph) AND dm.created_at >= ? AND dm.created_at <= ?";
+            $params = array_merge($filialeIds, $bornes);
+            if (!empty($filters['activite'])) { $sql .= ' AND dm.activite = ?'; $params[] = $filters['activite']; }
+        if (!empty($filters['client_id'])) {
+            $sql .= ' AND dm.client_id = ?';
+            $params[] = $filters['client_id'];
+        }
+            if (!empty($filters['responsable_id'])) { $sql .= ' AND dm.responsable_id = ?'; $params[] = $filters['responsable_id']; }
+            $st = $pdo->prepare($sql);
+            $st->execute($params);
+            $nbDemandes = (int) $st->fetchColumn();
+
+            $sql = "SELECT COUNT(*) FROM dossiers d INNER JOIN demandes dm ON dm.id = d.demande_id WHERE d.filiale_id IN ($ph) AND d.created_at >= ? AND d.created_at <= ?";
+            $params = array_merge($filialeIds, $bornes);
+            if (!empty($filters['activite'])) { $sql .= ' AND dm.activite = ?'; $params[] = $filters['activite']; }
+        if (!empty($filters['client_id'])) {
+            $sql .= ' AND dm.client_id = ?';
+            $params[] = $filters['client_id'];
+        }
+            if (!empty($filters['responsable_id'])) { $sql .= ' AND d.responsable_id = ?'; $params[] = $filters['responsable_id']; }
+            $st = $pdo->prepare($sql);
+            $st->execute($params);
+            $nbDossiers = (int) $st->fetchColumn();
+        }
+        $etapes = [
+            ['label' => 'Demandes clients', 'n' => $nbDemandes, 'couleur' => '#2F6FED'],
+            ['label' => 'Dossiers ouverts', 'n' => $nbDossiers, 'couleur' => '#0B9AAE'],
+            ['label' => 'Devis envoyés', 'n' => (int) $statutsCotations['total_emis'], 'couleur' => '#7C5CE0'],
+            ['label' => 'Devis acceptés', 'n' => (int) $statutsCotations['acceptee'], 'couleur' => '#F57C2B'],
+            ['label' => 'Commandes', 'n' => $nbCommandes, 'couleur' => '#1FA463'],
+        ];
+        $max = max(1, max(array_column($etapes, 'n')));
+        foreach ($etapes as $i => $e) {
+            $etapes[$i]['largeur'] = round($e['n'] / $max * 100, 1);
+            $prec = $i > 0 ? $etapes[$i - 1]['n'] : 0;
+            $etapes[$i]['pct'] = $i > 0 && $prec > 0 ? round($e['n'] / $prec * 100) : null;
+        }
+        return $etapes;
+    }
+
+    private static function detailParActivite(array $lignesCommandes, string $devise, array $filialeIds, string $cle = 'activite'): array
     {
         $parActivite = [];
         foreach ($lignesCommandes as $l) {
-            $a = $l['activite'] !== '' ? $l['activite'] : 'Non renseigné';
-            $parActivite[$a] = $parActivite[$a] ?? ['commandes' => [], 'marges' => []];
+            $a = ($l[$cle] ?? '') !== '' ? $l[$cle] : 'Non renseigné';
+            $parActivite[$a] = $parActivite[$a] ?? ['commandes' => [], 'marges' => [], 'cle_id' => $l['client_id'] ?? null];
             $parActivite[$a]['commandes'][] = ['montant' => $l['montant_total'], 'devise' => $l['devise'], 'filiale_id' => $l['filiale_id']];
             if ($l['marge_montant'] !== null) {
                 $parActivite[$a]['marges'][] = ['montant' => $l['marge_montant'], 'devise' => $l['devise'], 'filiale_id' => $l['filiale_id']];
@@ -1011,9 +1220,12 @@ class Pilotage
             $nbCommandes = count($data['commandes']);
             $rows[] = [
                 'activite' => $a,
+                'cle_id' => $data['cle_id'],
                 'commandes' => $nbCommandes,
                 'ventes_ht' => $aggVentes['total'],
                 'ventes_ht_agg' => $aggVentes,
+                'ventes_non_convertis' => $aggVentes['non_convertis'],
+                'marge_non_convertis' => $aggMarge['non_convertis'],
                 'marge' => $aggMarge['total'],
                 'marge_manquante' => $nbCommandes - count($data['marges']),
                 'marge_pct' => $aggVentes['total'] > 0 ? round($aggMarge['total'] / $aggVentes['total'] * 100, 1) : null,
@@ -1038,6 +1250,8 @@ class Pilotage
                 // Pourcentage global calculé à partir des totaux, PAS de la
                 // moyenne des pourcentages par ligne (exigence spec §3).
                 'marge_pct' => $totalVentes > 0 ? round($totalMarge / $totalVentes * 100, 1) : null,
+                'ventes_non_convertis' => self::fusionnerNonConvertis(...array_column($rows, 'ventes_non_convertis')),
+                'marge_non_convertis' => self::fusionnerNonConvertis(...array_column($rows, 'marge_non_convertis')),
             ],
         ];
     }
@@ -1203,60 +1417,23 @@ class Pilotage
             'commandes' => self::tendance((float) $tableau['total']['commandes'], (float) $tableauPrec['total']['commandes']),
         ];
 
-        // Évolution mensuelle PAR activité (courbes multiples, couleur stable par activité).
-        $debut = date('Y-m-01', strtotime('-5 months'));
-        $f = $filters;
-        $f['date_debut'] = $debut;
-        $f['date_fin'] = date('Y-m-d');
-        unset($f['activite']);
-        $lignesEvo = self::commandesConfirmees($user, $f);
-        $evolutionParActivite = self::evolutionParActivite($lignesEvo, $filters['devise'], $filialeIds, 6);
-
         return [
             'tableau' => $tableau,
             'tendances' => $tendances,
-            'activites_disponibles' => self::activitesConfigurees($lignesCommandes),
-            'evolution_par_activite' => $evolutionParActivite,
+            'entonnoir' => self::entonnoir($user, $filters, self::cotationsParStatut($user, $filters), count($lignesCommandes)),
         ];
     }
 
     /** Liste des activités réellement configurées/présentes — jamais les exemples des maquettes. */
     public static function activitesConfigurees(array $lignesCommandes = []): array
     {
-        $activites = Demande::ACTIVITES;
+        $activites = Activite::liste();
         foreach ($lignesCommandes as $l) {
             if ($l['activite'] !== '' && !in_array($l['activite'], $activites, true)) {
                 $activites[] = $l['activite'];
             }
         }
         return $activites;
-    }
-
-    private static function evolutionParActivite(array $lignes, string $devise, array $filialeIds, int $mois): array
-    {
-        $parActiviteMois = [];
-        foreach ($lignes as $l) {
-            $a = $l['activite'] !== '' ? $l['activite'] : 'Non renseigné';
-            $cle = substr((string) $l['commande_date'], 0, 7);
-            $parActiviteMois[$a][$cle] = $parActiviteMois[$a][$cle] ?? [];
-            $parActiviteMois[$a][$cle][] = ['montant' => $l['montant_total'], 'devise' => $l['devise'], 'filiale_id' => $l['filiale_id']];
-        }
-
-        $moisCles = [];
-        for ($i = $mois - 1; $i >= 0; $i--) {
-            $moisCles[] = date('Y-m', strtotime("-$i months"));
-        }
-
-        $series = [];
-        foreach ($parActiviteMois as $activite => $parMois) {
-            $points = [];
-            foreach ($moisCles as $cle) {
-                $agg = self::agregerMontants($parMois[$cle] ?? [], $devise, $filialeIds);
-                $points[] = ['mois' => $cle, 'label' => self::libelleMois($cle), 'valeur' => $agg['total']];
-            }
-            $series[$activite] = $points;
-        }
-        return ['mois' => array_map(fn($c) => self::libelleMois($c), $moisCles), 'series' => $series];
     }
 
     // -------------------------------------------------------------------
@@ -1309,18 +1486,36 @@ class Pilotage
         $lignes = [];
         $totalVentes = 0.0;
         $totalMarge = 0.0;
+        $totalCouts = 0.0;
+        $coutsConnus = false;
+        $fraisParCollab = \App\Models\DossierFraisPro::parCollaborateur($user, $filters);
+        // Sélection manuelle : seules les personnes cochées, y compris celles sans vente sur la période (affichées à zéro).
+        $choisis = array_map('intval', (array) ($filters['collab_ids'] ?? []));
+        if ($choisis) {
+            $parResponsable = array_intersect_key($parResponsable, array_flip($choisis));
+            foreach ($choisis as $cid) {
+                $parResponsable[$cid] = $parResponsable[$cid] ?? ['ventes' => [], 'marges' => [], 'dossiers' => []];
+            }
+        }
         foreach ($parResponsable as $rid => $data) {
             $aggVentes = self::agregerMontants($data['ventes'], $filters['devise'], $filialeIds);
             $aggMarge = self::agregerMontants($data['marges'], $filters['devise'], $filialeIds);
+            $couts = $fraisParCollab[$rid]['total'] ?? null;
+            if ($couts !== null) {
+                $totalCouts += $couts;
+                $coutsConnus = true;
+            }
             $lignes[] = [
                 'utilisateur_id' => $rid,
                 'nom' => Utilisateur::nameOf($rid),
                 'dossiers' => count($data['dossiers']),
                 'ventes_ht' => $aggVentes['total'],
                 'marge_attribuee' => $aggMarge['total'],
-                'couts_affectes' => null, // Non renseigné — aucune source de données (voir doc de méthode)
-                'contribution_nette' => null, // dépend des coûts -> non renseigné également
+                'couts_affectes' => $couts, // frais professionnels saisis sur les dossiers ; null = rien de saisi
+                'contribution_nette' => $couts !== null ? $aggMarge['total'] - $couts : null,
                 'transformation' => $transformationParResponsable[$rid] ?? null,
+                'ventes_non_convertis' => $aggVentes['non_convertis'],
+                'marge_non_convertis' => $aggMarge['non_convertis'],
             ];
             $totalVentes += $aggVentes['total'];
             $totalMarge += $aggMarge['total'];
@@ -1328,15 +1523,23 @@ class Pilotage
         usort($lignes, fn($a, $b) => $b['ventes_ht'] <=> $a['ventes_ht']);
 
         // Tendances (totaux uniquement) vs période précédente de même durée.
+        // Même périmètre que le total courant ci-dessus : seules les commandes
+        // dont le dossier a un responsable assigné (rid > 0) sont comptées,
+        // des deux côtés de la comparaison — sinon une commande sans
+        // responsable présente sur une seule des deux périodes fausserait
+        // le badge de tendance (comparaison de deux populations différentes).
         $filtresPrec = self::filtresPeriodePrecedente($filters);
-        $lignesCommandesPrec = self::commandesConfirmees($user, $filtresPrec);
+        $lignesCommandesPrecAvecResponsable = array_filter(
+            self::commandesConfirmees($user, $filtresPrec),
+            fn($l) => (int) ($l['responsable_id'] ?? 0) > 0
+        );
         $ventesPrec = self::agregerMontants(
-            array_map(fn($l) => ['montant' => $l['montant_total'], 'devise' => $l['devise'], 'filiale_id' => $l['filiale_id']], $lignesCommandesPrec),
+            array_map(fn($l) => ['montant' => $l['montant_total'], 'devise' => $l['devise'], 'filiale_id' => $l['filiale_id']], $lignesCommandesPrecAvecResponsable),
             $filters['devise'],
             $filialeIds
         );
         $margesPrec = self::agregerMontants(
-            array_map(fn($l) => ['montant' => $l['marge_montant'], 'devise' => $l['devise'], 'filiale_id' => $l['filiale_id']], array_filter($lignesCommandesPrec, fn($l) => $l['marge_montant'] !== null)),
+            array_map(fn($l) => ['montant' => $l['marge_montant'], 'devise' => $l['devise'], 'filiale_id' => $l['filiale_id']], array_filter($lignesCommandesPrecAvecResponsable, fn($l) => $l['marge_montant'] !== null)),
             $filters['devise'],
             $filialeIds
         );
@@ -1347,8 +1550,10 @@ class Pilotage
             'totaux' => [
                 'ventes_ht' => $totalVentes,
                 'marge_attribuee' => $totalMarge,
-                'couts_affectes' => null,
-                'contribution_nette' => null,
+                'couts_affectes' => $coutsConnus ? $totalCouts : null,
+                'contribution_nette' => $coutsConnus ? $totalMarge - $totalCouts : null,
+                'ventes_non_convertis' => self::fusionnerNonConvertis(...array_column($lignes, 'ventes_non_convertis')),
+                'marge_non_convertis' => self::fusionnerNonConvertis(...array_column($lignes, 'marge_non_convertis')),
             ],
             'tendances' => [
                 'ventes_ht' => self::tendance($totalVentes, $ventesPrec['total']),
@@ -1397,6 +1602,10 @@ class Pilotage
             $sql .= ' AND dm.activite = ?';
             $params[] = $filters['activite'];
         }
+        if (!empty($filters['client_id'])) {
+            $sql .= ' AND dm.client_id = ?';
+            $params[] = $filters['client_id'];
+        }
         $sql .= ' GROUP BY dc.utilisateur_id, u.nom ORDER BY nb_dossiers DESC';
         $stmt = Database::connection()->prepare($sql);
         $stmt->execute($params);
@@ -1429,6 +1638,10 @@ class Pilotage
             $sql .= ' AND dm.activite = ?';
             $params[] = $filters['activite'];
         }
+        if (!empty($filters['client_id'])) {
+            $sql .= ' AND dm.client_id = ?';
+            $params[] = $filters['client_id'];
+        }
         $stmt = Database::connection()->prepare($sql);
         $stmt->execute($params);
         $rows = $stmt->fetchAll();
@@ -1459,6 +1672,367 @@ class Pilotage
         }
         usort($lignes, fn($a, $b) => $b['offres_saisies'] <=> $a['offres_saisies']);
         return $lignes;
+    }
+
+    /**
+     * Objectifs mensuels et commissions par collaborateur.
+     * Réalisé = marge des commandes confirmées du mois (date de la commande),
+     * attribuée selon la base choisie : 'responsable' (responsable du dossier)
+     * ou 'offres' (auteur de l'offre retenue du dossier). Commission = taux ×
+     * marge réalisée. Aucune valeur n'est inventée : marge non renseignée = 0
+     * avec avertissement de conversion si besoin.
+     */
+    public static function objectifsMois(array $user, string $mois, string $devise): array
+    {
+        $orgId = (int) $user['organisation_id'];
+        $filialeIds = Filiale::visibleIdsFor($user);
+        $per = ObjectifCollaborateur::periode($mois);
+        $mois = $per['cle'];
+        $debut = $per['debut'];
+        $fin = $per['fin'];
+        $filtres = ['date_debut' => $debut, 'date_fin' => $fin, 'activite' => '', 'responsable_id' => ''];
+        $commandes = empty($filialeIds) ? [] : self::commandesConfirmees($user, $filtres);
+
+        $auteurOffre = [];
+        $dossierIds = array_values(array_unique(array_map(fn($c) => (int) $c['dossier_id'], $commandes)));
+        if ($dossierIds) {
+            $ph = implode(',', array_fill(0, count($dossierIds), '?'));
+            $stmt = Database::connection()->prepare("SELECT dossier_id, created_by FROM offres WHERE statut = 'retenue' AND dossier_id IN ($ph)");
+            $stmt->execute($dossierIds);
+            foreach ($stmt->fetchAll() as $r) {
+                $auteurOffre[(int) $r['dossier_id']] = (int) $r['created_by'];
+            }
+        }
+
+        $reglages = ObjectifCollaborateur::reglages($orgId);
+        $objectifs = ObjectifCollaborateur::objectifs($orgId, $mois);
+        $aujourdhui = date('Y-m-d');
+        $fonctionsListe = FonctionEquipe::disponible() ? FonctionEquipe::toutes($orgId) : [];
+        $fonctionsParId = [];
+        $ordreFonction = [];
+        foreach ($fonctionsListe as $i => $f) {
+            $fonctionsParId[(int) $f['id']] = $f;
+            $ordreFonction[(int) $f['id']] = $i;
+        }
+        if ($aujourdhui < $debut) {
+            $ecoule = 0;
+        } elseif ($aujourdhui > $fin) {
+            $ecoule = 100;
+        } else {
+            $totalJ = max(1, (int) ((strtotime($fin) - strtotime($debut)) / 86400) + 1);
+            $ecoule = max(5, round(((int) ((strtotime($aujourdhui) - strtotime($debut)) / 86400) + 1) / $totalJ * 100));
+        }
+
+        $lignes = [];
+        foreach (Utilisateur::allForOrganisation($orgId) as $u) {
+            $uid = (int) $u['id'];
+            if (isset($u['actif']) && !(int) $u['actif'] && !isset($objectifs[$uid])) {
+                continue;
+            }
+            $reg = $reglages[$uid] ?? ['taux_commission' => 0.0, 'base' => 'responsable', 'indicateur' => 'marge'];
+            $ind = $reg['indicateur'] ?? 'marge';
+            $type = ObjectifCollaborateur::INDICATEURS[$ind][1] ?? 'money';
+            $montants = [];
+            $nb = 0;
+            foreach ($commandes as $c) {
+                $attribue = $reg['base'] === 'offres'
+                    ? ($auteurOffre[(int) $c['dossier_id']] ?? 0) === $uid
+                    : (int) ($c['responsable_id'] ?? 0) === $uid;
+                if (!$attribue) {
+                    continue;
+                }
+                $nb++;
+                $val = $ind === 'ventes' ? $c['montant_total'] : $c['marge_montant'];
+                if ($type === 'money' && $val !== null) {
+                    $montants[] = ['montant' => $val, 'devise' => $c['devise'], 'filiale_id' => $c['filiale_id']];
+                }
+            }
+            if ($type === 'money') {
+                $agg = self::agregerMontants($montants, $devise, $filialeIds);
+                $realise = (float) $agg['total'];
+                $nonConv = $agg['non_convertis'];
+            } else {
+                $realise = (float) $nb;
+                $nonConv = [];
+            }
+            $objectif = $objectifs[$uid]['objectif_marge'] ?? null;
+            $pct = ($objectif !== null && $objectif > 0) ? (int) round($realise / $objectif * 100) : null;
+            if ($pct === null) {
+                $statut = ['Pas d\'objectif', '#8A97A0'];
+            } elseif ($pct >= 100) {
+                $statut = ['Atteint', '#1FA463'];
+            } elseif ($fin < $aujourdhui) {
+                $statut = ['Non atteint', '#E5484D'];
+            } else {
+                $statut = $pct >= $ecoule * 0.8 ? ['En bonne voie', '#0B9AAE'] : ['En retard', '#F57C2B'];
+            }
+            $lignes[] = [
+                'utilisateur_id' => $uid,
+                'nom' => $u['nom'],
+                'role' => $u['role'] ?? '',
+                'fonction_id' => $fid = ($reg['fonction_id'] ?? null) && isset($fonctionsParId[$reg['fonction_id']]) ? (int) $reg['fonction_id'] : null,
+                'fonction' => $fid ? $fonctionsParId[$fid]['libelle'] : null,
+                'fonction_couleur' => $fid ? FonctionEquipe::couleur($fid) : '#8A97A0',
+                'dossiers' => $nb,
+                'indicateur' => $ind,
+                'type' => $type,
+                'objectif' => $objectif,
+                'realise' => $realise,
+                'pct' => $pct,
+                'reste' => $objectif !== null ? max(0.0, $objectif - $realise) : null,
+                'statut' => $statut[0],
+                'couleur' => $statut[1],
+                'taux' => (float) $reg['taux_commission'],
+                'base' => $reg['base'],
+                'commission' => ($type === 'money' && $reg['taux_commission'] > 0) ? round($realise * $reg['taux_commission'] / 100, 2) : null,
+                'non_convertis' => $nonConv,
+            ];
+        }
+        usort($lignes, fn($a, $b) => [$ordreFonction[$a['fonction_id']] ?? 999, $b['objectif'] !== null, $b['realise']] <=> [$ordreFonction[$b['fonction_id']] ?? 999, $a['objectif'] !== null, $a['realise']]);
+
+        // Totaux : uniquement sur les indicateurs en montant (on n'additionne pas des euros et des commandes).
+        $tot = ['objectif' => 0.0, 'realise' => 0.0, 'commission' => 0.0];
+        foreach ($lignes as $l) {
+            if ($l['type'] !== 'money') {
+                continue;
+            }
+            $tot['objectif'] += (float) ($l['objectif'] ?? 0);
+            $tot['realise'] += $l['objectif'] !== null ? $l['realise'] : 0;
+            $tot['commission'] += (float) ($l['commission'] ?? 0);
+        }
+        $tot['reste'] = max(0.0, $tot['objectif'] - $tot['realise']);
+        $tot['pct'] = $tot['objectif'] > 0 ? (int) round($tot['realise'] / $tot['objectif'] * 100) : null;
+
+        return ['mois' => $mois, 'periode' => $per, 'devise' => $devise, 'lignes' => $lignes, 'totaux' => $tot, 'fonctions' => $fonctionsListe];
+    }
+
+    /**
+     * Devis perdus (cotations refusées) sur la période, avec leur motif de
+     * perte. Montants convertis dans la devise de reporting (comme le reste du
+     * Pilotage). Taux de perte = refusés / (acceptés + refusés) sur la période.
+     */
+    public static function pertes(array $user, array $filters): array
+    {
+        $filialeIds = Filiale::visibleIdsFor($user);
+        $vide = ['lignes' => [], 'par_motif' => [], 'nb' => 0, 'montant' => 0.0, 'non_convertis' => [], 'sans_motif' => 0, 'taux_perte' => null, 'acceptes' => 0];
+        if (empty($filialeIds)) {
+            return $vide;
+        }
+        $ph = implode(',', array_fill(0, count($filialeIds), '?'));
+        $dispo = Cotation::colonnesPerte();
+        $dateExpr = $dispo ? 'COALESCE(co.perdu_le, co.updated_at)' : 'co.updated_at';
+        $sel = $dispo ? 'co.motif_perte, co.motif_perte_detail' : "NULL AS motif_perte, NULL AS motif_perte_detail";
+        $base = " FROM cotations co
+                INNER JOIN dossiers d ON d.id = co.dossier_id
+                INNER JOIN demandes dm ON dm.id = d.demande_id
+                INNER JOIN clients cl ON cl.id = co.client_id
+                WHERE co.filiale_id IN ($ph) AND co.statut = ? AND $dateExpr >= ? AND $dateExpr <= ?";
+        $params = fn(string $statut) => array_merge($filialeIds, [$statut, $filters['date_debut'] . ' 00:00:00', $filters['date_fin'] . ' 23:59:59']);
+        $filtre = '';
+        $extra = [];
+        if (!empty($filters['activite'])) {
+            $filtre .= ' AND dm.activite = ?';
+            $extra[] = $filters['activite'];
+        }
+        if (!empty($filters['responsable_id'])) {
+            $filtre .= ' AND d.responsable_id = ?';
+            $extra[] = $filters['responsable_id'];
+        }
+        $pdo = Database::connection();
+        $stmt = $pdo->prepare("SELECT co.id, co.reference, co.montant_total, co.devise, $sel, $dateExpr AS perdu_le, cl.nom AS client_nom,
+                d.id AS dossier_id, d.reference AS dossier_reference, d.responsable_id, d.filiale_id" . $base . $filtre . " ORDER BY $dateExpr DESC");
+        $type = (string) ($filters['type_perte'] ?? '');
+        if ($type === 'dossiers') {
+            $lignes = [];
+        } else {
+            $stmt->execute(array_merge($params('refusee'), $extra));
+            $lignes = $stmt->fetchAll();
+        }
+        $dossiersSansCommande = $type === 'devis' ? [] : self::dossiersClotures($filialeIds, $filters, $filtre, $extra);
+
+        $stmt = $pdo->prepare('SELECT COUNT(*)' . $base . $filtre);
+        $stmt->execute(array_merge($params('acceptee'), $extra));
+        $acceptes = (int) $stmt->fetchColumn();
+
+        $parMotif = [];
+        $montants = [];
+        $sansMotif = 0;
+        foreach ($lignes as $l) {
+            $m = $l['motif_perte'] ?: '';
+            if ($m === '') {
+                $sansMotif++;
+            }
+            $parMotif[$m] = $parMotif[$m] ?? ['nb' => 0, 'ventes' => []];
+            $parMotif[$m]['nb']++;
+            $parMotif[$m]['ventes'][] = ['montant' => $l['montant_total'], 'devise' => $l['devise'], 'filiale_id' => $l['filiale_id']];
+            $montants[] = ['montant' => $l['montant_total'], 'devise' => $l['devise'], 'filiale_id' => $l['filiale_id']];
+        }
+        // Dossiers clôturés sans commande (et sans devis refusé déjà compté ci-dessus) : même classement par motif, sans montant.
+        foreach ($dossiersSansCommande as $dc) {
+            $m = $dc['motif_cloture'] ?: '';
+            if ($m === '') {
+                $sansMotif++;
+            }
+            $parMotif[$m] = $parMotif[$m] ?? ['nb' => 0, 'ventes' => []];
+            $parMotif[$m]['nb']++;
+        }
+        foreach ($parMotif as $k => $v) {
+            $agg = self::agregerMontants($v['ventes'], $filters['devise'], $filialeIds);
+            $parMotif[$k] = ['nb' => $v['nb'], 'montant' => (float) $agg['total']];
+        }
+        uasort($parMotif, fn($a, $b) => $b['nb'] <=> $a['nb']);
+        $agg = self::agregerMontants($montants, $filters['devise'], $filialeIds);
+        $nb = count($lignes);
+        return [
+            'lignes' => $lignes,
+            'dossiers_sans_commande' => $dossiersSansCommande,
+            'type_perte' => $type,
+            'par_motif' => $parMotif,
+            'nb' => $nb,
+            'montant' => (float) $agg['total'],
+            'non_convertis' => $agg['non_convertis'],
+            'sans_motif' => $sansMotif,
+            'taux_perte' => ($nb + $acceptes) > 0 ? round($nb / ($nb + $acceptes) * 100, 1) : null,
+            'acceptes' => $acceptes,
+        ];
+    }
+
+    /**
+     * Dossiers clôturés sans commande dont la perte n'est pas déjà portée par un devis refusé
+     * (un dossier n'est compté qu'une fois). Vide tant que migrate_v51.php n'a pas été lancée.
+     */
+    private static function dossiersClotures(array $filialeIds, array $filters, string $filtre, array $extra): array
+    {
+        if (!Dossier::colonnesMotifCloture() || !$filialeIds) {
+            return [];
+        }
+        $ph = implode(',', array_fill(0, count($filialeIds), '?'));
+        $dateExpr = 'COALESCE(d.motif_cloture_le, d.updated_at)';
+        $sql = "SELECT d.id, d.reference, d.filiale_id, d.responsable_id, d.motif_cloture, d.motif_cloture_detail, $dateExpr AS cloture_le, cl.nom AS client_nom
+                FROM dossiers d
+                INNER JOIN demandes dm ON dm.id = d.demande_id
+                INNER JOIN clients cl ON cl.id = dm.client_id
+                WHERE d.filiale_id IN ($ph) AND d.etape = 'cloture' AND d.statut <> 'annule'
+                  AND NOT EXISTS (SELECT 1 FROM commandes c WHERE c.dossier_id = d.id)
+                  AND NOT EXISTS (SELECT 1 FROM cotations co WHERE co.dossier_id = d.id AND co.statut = 'refusee')
+                  AND $dateExpr >= ? AND $dateExpr <= ?" . $filtre . " ORDER BY $dateExpr DESC";
+        try {
+            $st = Database::connection()->prepare($sql);
+            $st->execute(array_merge($filialeIds, [$filters['date_debut'] . ' 00:00:00', $filters['date_fin'] . ' 23:59:59'], $extra));
+            return $st->fetchAll();
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
+    public const TYPES_A_TRAITER = [
+        'demande' => ['Demande client non traitée', '#E5484D'],
+        'consultation' => ['Demande de devis fournisseur sans réponse', '#F57C2B'],
+        'offre' => ['Offre reçue à analyser', '#0B9AAE'],
+        'cotation' => ['Devis client sans réponse', '#7C5CE0'],
+    ];
+
+    /**
+     * Éléments en attente depuis plus de $seuilJours jours :
+     *  - demandes clients pas encore traitées (« à qualifier » ou « en attente d'infos ») ;
+     *  - demandes de devis envoyées (ou relancées) à un fournisseur sans offre reçue ;
+     *  - offres reçues sur un dossier où aucune offre n'est encore retenue ;
+     *  - devis envoyés au client sans réponse (statut « envoyée »).
+     * Classés du plus ancien au plus récent. Dossiers annulés exclus.
+     */
+    public static function aTraiter(array $user, int $seuilJours, string $type = '', int $responsableId = 0): array
+    {
+        $filialeIds = Filiale::visibleIdsFor($user);
+        if (empty($filialeIds)) {
+            return ['lignes' => [], 'compteurs' => [], 'par_responsable' => []];
+        }
+        $ph = implode(',', array_fill(0, count($filialeIds), '?'));
+        $pdo = Database::connection();
+        $limite = date('Y-m-d H:i:s', strtotime("-$seuilJours days"));
+        $maintenant = time();
+        $lignes = [];
+
+        $ajouter = function (array $rows, string $t, callable $fabrique) use (&$lignes, $maintenant) {
+            foreach ($rows as $r) {
+                $depuis = strtotime((string) $r['depuis']);
+                if (!$depuis) {
+                    continue;
+                }
+                [$titre, $url] = $fabrique($r);
+                $lignes[] = [
+                    'type' => $t,
+                    'titre' => $titre,
+                    'url' => $url,
+                    'dossier_id' => (int) $r['dossier_id'],
+                    'dossier_reference' => $r['dossier_reference'],
+                    'responsable_id' => (int) ($r['responsable_id'] ?? 0),
+                    'jours' => max(0, (int) floor(($maintenant - $depuis) / 86400)),
+                    'depuis' => date('Y-m-d', $depuis),
+                    'objet_id' => (int) $r['objet_id'],
+                ];
+            }
+        };
+
+        if ($type === '' || $type === 'demande') {
+            $st = $pdo->prepare("SELECT dm.id AS objet_id, dm.reference, COALESCE(dm.recue_le, dm.created_at) AS depuis, dm.objet, dm.expediteur_nom, dm.expediteur_entreprise,
+                    0 AS dossier_id, '' AS dossier_reference, dm.responsable_id
+                FROM demandes dm
+                WHERE dm.filiale_id IN ($ph) AND dm.statut IN ('a_qualifier','en_attente_info') AND COALESCE(dm.recue_le, dm.created_at) <= ?");
+            $st->execute(array_merge($filialeIds, [$limite]));
+            $ajouter($st->fetchAll(), 'demande', function ($r) {
+                $qui = trim((string) ($r['expediteur_entreprise'] ?: $r['expediteur_nom']));
+                $obj = trim((string) $r['objet']);
+                return [$r['reference'] . ($qui !== '' ? ' — ' . $qui : '') . ($obj !== '' ? ' : ' . mb_substr($obj, 0, 60) : ''), '/index.php?r=demandes/' . (int) $r['objet_id']];
+            });
+        }
+        if ($type === '' || $type === 'consultation') {
+            $st = $pdo->prepare("SELECT cf.id AS objet_id, cf.reference, COALESCE(cf.date_relance, cf.date_envoi) AS depuis, fo.nom AS fournisseur,
+                    d.id AS dossier_id, d.reference AS dossier_reference, d.responsable_id
+                FROM consultations_fournisseur cf
+                INNER JOIN dossiers d ON d.id = cf.dossier_id
+                INNER JOIN fournisseurs fo ON fo.id = cf.fournisseur_id
+                WHERE cf.filiale_id IN ($ph) AND cf.statut IN ('envoyee','relance') AND cf.date_envoi IS NOT NULL
+                  AND COALESCE(cf.date_relance, cf.date_envoi) <= ? AND d.statut = 'actif'
+                  AND NOT EXISTS (SELECT 1 FROM offres o WHERE o.consultation_id = cf.id AND o.statut != 'remplacee')");
+            $st->execute(array_merge($filialeIds, [substr($limite, 0, 10)]));
+            $ajouter($st->fetchAll(), 'consultation', fn($r) => ['Demande ' . $r['reference'] . ' à ' . $r['fournisseur'], '/index.php?r=consultations/' . (int) $r['objet_id']]);
+        }
+        if ($type === '' || $type === 'offre') {
+            $st = $pdo->prepare("SELECT o.id AS objet_id, o.reference, o.created_at AS depuis, fo.nom AS fournisseur,
+                    d.id AS dossier_id, d.reference AS dossier_reference, d.responsable_id
+                FROM offres o
+                INNER JOIN dossiers d ON d.id = o.dossier_id
+                INNER JOIN fournisseurs fo ON fo.id = o.fournisseur_id
+                WHERE o.filiale_id IN ($ph) AND o.statut = 'recue' AND o.created_at <= ? AND d.statut = 'actif'
+                  AND NOT EXISTS (SELECT 1 FROM offres r WHERE r.dossier_id = o.dossier_id AND r.statut = 'retenue')
+                  AND NOT EXISTS (SELECT 1 FROM cotations cx WHERE cx.dossier_id = o.dossier_id AND cx.statut IN ('brouillon','envoyee','acceptee'))");
+            $st->execute(array_merge($filialeIds, [$limite]));
+            $ajouter($st->fetchAll(), 'offre', fn($r) => ['Offre ' . $r['reference'] . ' de ' . $r['fournisseur'], '/index.php?r=dossiers/' . (int) $r['dossier_id'] . '/comparateur']);
+        }
+        if ($type === '' || $type === 'cotation') {
+            $st = $pdo->prepare("SELECT co.id AS objet_id, co.reference, COALESCE(co.updated_at, co.created_at) AS depuis, cl.nom AS client,
+                    d.id AS dossier_id, d.reference AS dossier_reference, d.responsable_id
+                FROM cotations co
+                INNER JOIN dossiers d ON d.id = co.dossier_id
+                INNER JOIN clients cl ON cl.id = co.client_id
+                WHERE co.filiale_id IN ($ph) AND co.statut = 'envoyee' AND COALESCE(co.updated_at, co.created_at) <= ? AND d.statut = 'actif'");
+            $st->execute(array_merge($filialeIds, [$limite]));
+            $ajouter($st->fetchAll(), 'cotation', fn($r) => ['Devis ' . $r['reference'] . ' — ' . $r['client'], '/index.php?r=cotations/' . (int) $r['objet_id']]);
+        }
+
+        if ($responsableId > 0) {
+            $lignes = array_values(array_filter($lignes, fn($l) => $l['responsable_id'] === $responsableId));
+        }
+        usort($lignes, fn($a, $b) => $b['jours'] <=> $a['jours']);
+
+        $compteurs = array_fill_keys(array_keys(self::TYPES_A_TRAITER), 0);
+        $parResp = [];
+        foreach ($lignes as $l) {
+            $compteurs[$l['type']]++;
+            $parResp[$l['responsable_id']] = ($parResp[$l['responsable_id']] ?? 0) + 1;
+        }
+        arsort($parResp);
+        return ['lignes' => $lignes, 'compteurs' => $compteurs, 'par_responsable' => $parResp];
     }
 
     // -------------------------------------------------------------------

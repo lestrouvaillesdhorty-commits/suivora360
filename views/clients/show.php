@@ -1,84 +1,69 @@
-<?php use App\Core\View;
+<?php
+use App\Core\Auth;
+use App\Core\View;
 use App\Models\Client;
-use App\Models\Demande;
 
-$waNumber = preg_replace('/[^0-9]/', '', $client['telephone'] ?? '');
-$statutInfo = Client::STATUTS[$client['statut'] ?? 'actif'] ?? ucfirst($client['statut'] ?? '');
-$statutBadge = Client::STATUT_BADGES[$client['statut'] ?? 'actif'] ?? 'badge-gray';
+/**
+ * Fiche client à 5 onglets (07/10) : Vue d'ensemble, Contacts et adresses,
+ * Demandes et dossiers, Documents, Finances (selon les droits).
+ */
+$actif = (int) $client['is_active'] === 1;
+$relation = $client['relation'] ?? 'client';
+$base = '/index.php?r=clients/' . (int) $client['id'];
+$onglets = [
+    'vue' => "Vue d'ensemble",
+    'contacts' => 'Contacts et adresses',
+    'operations' => 'Demandes et dossiers',
+    'documents' => 'Documents',
+];
+if ($financesAutorisees) {
+    $onglets['finances'] = 'Finances';
+}
+$contactPrincipal = trim(($client['contact_prenom'] ?? '') . ' ' . ($client['contact_nom'] ?? ''));
 ?>
-<a href="/index.php?r=clients" style="font-size:13px;color:#666">&larr; Retour aux clients</a>
+<a href="<?= View::e($retour) ?>" style="font-size:13px;color:#666">&larr; Retour aux clients</a>
 
-<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-top:8px">
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-top:8px">
   <div>
-    <h1><?= View::e($client['nom']) ?> <span class="badge <?= $statutBadge ?>"><?= $statutInfo ?></span></h1>
-    <div class="subtitle">
-      <?= View::e($client['code'] ?? '') ?: '' ?>
-      <?= !empty($client['type']) ? ' — ' . View::e(Client::TYPES[$client['type']] ?? $client['type']) : (!empty($client['secteur']) ? ' — ' . View::e($client['secteur']) : '') ?>
+    <h1 style="margin-bottom:4px"><?= View::e($client['nom']) ?></h1>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <span style="color:#666;font-size:14px"><?= View::e($client['code'] ?? '') ?></span>
+      <?php if (!empty($client['type'])): ?><span class="badge badge-gray"><?= View::e(Client::TYPES[$client['type']] ?? $client['type']) ?></span><?php endif; ?>
+      <?php if ($schemaPret): ?><span class="badge <?= Client::RELATIONS_BADGES[$relation] ?? 'badge-gray' ?>"><?= View::e(Client::RELATIONS[$relation] ?? $relation) ?></span><?php endif; ?>
+      <span class="badge <?= $actif ? 'badge-green' : 'badge-gray' ?>"><?= $actif ? 'Actif' : 'Inactif' ?></span>
     </div>
   </div>
-  <div style="white-space:nowrap">
-    <a href="/index.php?r=clients/<?= $client['id'] ?>/modifier" class="btn btn-secondary">Modifier</a>
-    <?php if ((int) $client['is_active'] === 1): ?>
-      <form method="post" action="/index.php?r=clients/<?= $client['id'] ?>/desactiver" style="display:inline">
+  <?php if ($peutEcrire): ?>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a href="<?= $base ?>/modifier" class="btn btn-secondary">Modifier</a>
+    <?php if ($actif): ?>
+      <a href="/index.php?r=demandes/nouvelle&client_id=<?= (int) $client['id'] ?>" class="btn">Nouvelle demande</a>
+      <form method="post" action="<?= $base ?>/desactiver" style="display:inline">
         <input type="hidden" name="csrf_token" value="<?= View::e($csrfToken) ?>">
+        <input type="hidden" name="retour" value="fiche">
         <button type="submit" class="btn btn-secondary">Désactiver</button>
       </form>
     <?php else: ?>
-      <form method="post" action="/index.php?r=clients/<?= $client['id'] ?>/activer" style="display:inline">
+      <form method="post" action="<?= $base ?>/activer" style="display:inline">
         <input type="hidden" name="csrf_token" value="<?= View::e($csrfToken) ?>">
+        <input type="hidden" name="retour" value="fiche">
         <button type="submit" class="btn">Réactiver</button>
       </form>
     <?php endif; ?>
   </div>
-</div>
-
-<div style="margin:12px 0">
-  <?php if ($waNumber): ?>
-    <a href="https://wa.me/<?= $waNumber ?>" target="_blank" class="btn btn-sm" style="background:#2E7D5B">WhatsApp</a>
-  <?php endif; ?>
-  <?php if (!empty($client['email'])): ?>
-    <a href="mailto:<?= View::e($client['email']) ?>" class="btn btn-sm btn-secondary">E-mail</a>
   <?php endif; ?>
 </div>
 
-<div class="grid-3">
-  <div class="stat-tile">
-    <div class="value"><?= number_format($caTotal, 0, ',', ' ') ?> €</div>
-    <div class="label">CA total (cotations acceptées)</div>
-  </div>
-  <div class="stat-tile">
-    <div class="value" style="<?= $resteAPayer > 0 ? 'color:#991b1b' : '' ?>"><?= number_format($resteAPayer, 0, ',', ' ') ?> €</div>
-    <div class="label">Reste à payer (factures émises)</div>
-  </div>
-</div>
-
-<div class="card">
-  <h2>Coordonnées</h2>
-  <div class="info-row"><span class="label">Fonction du contact</span><span><?= View::e($client['fonction_contact'] ?? '') ?: '—' ?></span></div>
-  <div class="info-row"><span class="label">E-mail</span><span><?= View::e($client['email']) ?: '—' ?></span></div>
-  <div class="info-row"><span class="label">Téléphone</span><span><?= View::e($client['telephone']) ?: '—' ?></span></div>
-  <div class="info-row"><span class="label">Pays</span><span><?= View::e($client['pays']) ?: '—' ?></span></div>
-  <div class="info-row"><span class="label">Ville</span><span><?= View::e($client['ville']) ?: '—' ?></span></div>
-  <div class="info-row"><span class="label">Adresse</span><span><?= View::e($client['adresse']) ?: '—' ?><?= !empty($client['code_postal']) ? ' — ' . View::e($client['code_postal']) : '' ?></span></div>
-  <?php if (!empty($client['adresse_livraison'])): ?>
-    <div class="info-row"><span class="label">Adresse de livraison</span><span><?= View::e($client['adresse_livraison']) ?></span></div>
-  <?php endif; ?>
-</div>
-
-<?php if (!empty($client['siret']) || !empty($client['tva']) || !empty($client['incoterm_habituel']) || !empty($client['mode_transport_habituel']) || !empty($client['conditions_paiement'])): ?>
-<div class="card">
-  <h2>Informations commerciales</h2>
-  <?php if (!empty($client['siret'])): ?><div class="info-row"><span class="label">SIREN / SIRET</span><span><?= View::e($client['siret']) ?></span></div><?php endif; ?>
-  <?php if (!empty($client['tva'])): ?><div class="info-row"><span class="label">N° TVA</span><span><?= View::e($client['tva']) ?></span></div><?php endif; ?>
-  <?php if (!empty($client['incoterm_habituel'])): ?><div class="info-row"><span class="label">Incoterm habituel</span><span><?= View::e(Demande::INCOTERMS[$client['incoterm_habituel']] ?? $client['incoterm_habituel']) ?></span></div><?php endif; ?>
-  <?php if (!empty($client['mode_transport_habituel'])): ?><div class="info-row"><span class="label">Transport habituel</span><span><?= View::e(Client::MODES_TRANSPORT[$client['mode_transport_habituel']] ?? $client['mode_transport_habituel']) ?></span></div><?php endif; ?>
-  <?php if (!empty($client['conditions_paiement'])): ?><div class="info-row"><span class="label">Conditions de paiement</span><span><?= View::e(Client::CONDITIONS_PAIEMENT[$client['conditions_paiement']] ?? $client['conditions_paiement']) ?></span></div><?php endif; ?>
-</div>
+<?php if (!$actif): ?>
+  <div class="alert" style="background:#f1f2f5;color:#4b5563;margin-top:12px">Ce client est inactif : ses demandes, dossiers et documents restent consultables. Réactivez-le pour créer de nouvelles demandes.</div>
 <?php endif; ?>
 
-<?php if (!empty($client['notes'])): ?>
-<div class="card">
-  <h2>Notes</h2>
-  <div><?= nl2br(View::e($client['notes'])) ?></div>
+<div class="tabs tabs-fiche" style="margin-top:16px">
+  <?php foreach ($onglets as $code => $lib): ?>
+    <a href="<?= $base . ($code === 'vue' ? '' : '&onglet=' . $code) ?>" class="<?= $onglet === $code ? 'active' : '' ?>"><?= View::e($lib) ?><?php
+      if ($code === 'operations' && count($operations) > 0): ?> (<?= count($operations) ?>)<?php endif;
+      if ($code === 'documents' && count($pieces) > 0): ?> (<?= count($pieces) ?>)<?php endif; ?></a>
+  <?php endforeach; ?>
 </div>
-<?php endif; ?>
+
+<?php include __DIR__ . '/_tab_' . $onglet . '.php'; ?>
