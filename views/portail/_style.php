@@ -1,6 +1,6 @@
 <style>
 :root{--p:#0B7C8A;--on:#fff;--pl:color-mix(in srgb,var(--p) 16%,#fff);--pl2:color-mix(in srgb,var(--p) 7%,#fff);--bg:#F2F7F8;--b:#e6e8ef;--t:#161a2d;--m:#6b7285}
-*{box-sizing:border-box}body{margin:0;font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--t);font-size:15px;line-height:1.45}
+*{box-sizing:border-box}html,body{overflow-x:hidden}body{margin:0;font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--t);font-size:15px;line-height:1.45}
 header.pt{background:#fff;border-bottom:1px solid var(--b)}
 .w{max-width:980px;margin:0 auto;padding:0 20px}
 .top{display:flex;justify-content:space-between;align-items:center;padding:14px 0;gap:12px;flex-wrap:wrap}
@@ -34,7 +34,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--p);box-s
 table.t{width:100%;border-collapse:collapse;font-size:14px}.t th{text-align:left;color:var(--m);font-weight:600;padding:8px 6px;border-bottom:1px solid var(--b)}.t td{padding:10px 6px;border-bottom:1px solid #f0f1f5}.t .n{text-align:right;white-space:nowrap}
 details.d summary{list-style:none;cursor:pointer}details.d summary::-webkit-details-marker{display:none}
 .hp{position:absolute;left:-9999px;height:0;overflow:hidden}
-@media(max-width:600px){h1{font-size:20px}.who{text-align:left}.tabs{flex-wrap:wrap;gap:4px 16px;overflow:visible;white-space:normal}.tabs a{font-size:13.5px;padding:8px 2px}.row .btn{flex:0 0 auto}}
+@media(max-width:600px){.t thead{display:none}.t,.t tbody{display:block}.t tr{display:block;padding:10px 0;border-bottom:1px solid #f0f1f5}.t td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0;text-align:right}.t td[data-l]:before{content:attr(data-l);color:var(--m);text-align:left}.t td.des{display:block;text-align:left;font-weight:600;padding-bottom:4px}.t td.mt{font-weight:700}.t td[colspan]{display:block;text-align:left}h1{font-size:20px}.who{text-align:left}.tabs{flex-wrap:wrap;gap:4px 16px;overflow:visible;white-space:normal}.tabs a{font-size:13.5px;padding:8px 2px}.row .btn{flex:0 0 auto}}
 @media print{header.pt .who,.tabs,.act,.noprint,.priv{display:none!important}body{background:#fff}.card{border:0;padding:0}}
 </style>
 <style>.dl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 2px;border-bottom:1px solid #EEF1F5}.dl .nm{flex:1;min-width:180px}.dl .nm span.mut{display:block;font-size:12px}.dl .nm .nw{display:inline-block}</style>

@@ -104,8 +104,8 @@ if ($peutFraisCot):
   <?php if ($listeFrais): ?>
   <ul style="margin:0 0 10px;padding-left:18px;font-size:13.5px">
     <?php foreach ($listeFrais as $f): ?>
-    <li><?= View::e($f['libelle']) ?> : <strong><?= number_format((float) $f['montant'], 2, ',', ' ') ?> <?= View::e($f['devise']) ?></strong>
-      <form method="post" action="/index.php?r=dossiers/<?= (int) $dossier['id'] ?>/frais-communs/<?= (int) $f['id'] ?>/supprimer" style="display:inline" onsubmit="return confirm('Supprimer ce frais ?')"><input type="hidden" name="csrf_token" value="<?= View::e($csrfToken) ?>"><input type="hidden" name="retour" value="cotation"><button type="submit" class="btn btn-sm">Supprimer</button></form></li>
+    <li style="margin-bottom:8px"><?= View::e($f['libelle']) ?> : <strong><?= number_format((float) $f['montant'], 2, ',', ' ') ?> <?= View::e($f['devise']) ?></strong>
+      <form method="post" action="/index.php?r=dossiers/<?= (int) $dossier['id'] ?>/frais-communs/<?= (int) $f['id'] ?>/supprimer" style="display:block;margin-top:4px" onsubmit="return confirm('Supprimer ce frais ?')"><input type="hidden" name="csrf_token" value="<?= View::e($csrfToken) ?>"><input type="hidden" name="retour" value="cotation"><button type="submit" class="btn btn-sm btn-secondary" style="padding:4px 10px;font-size:12.5px">Supprimer</button></form></li>
     <?php endforeach; ?>
   </ul>
   <?php endif; ?>
