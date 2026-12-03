@@ -495,6 +495,12 @@ class Demande
         // Le dossier reprend l'objet de la demande à sa création et ne se modifie pas ailleurs : on le tient à jour.
         try {
             Database::connection()->prepare('UPDATE dossiers SET objet = ? WHERE demande_id = ?')->execute([$data['objet'], $id]);
+            // L'échéance modifiée sur la demande se répercute sur le dossier en cours (un devis en cours reste prioritaire).
+            $ech = ($data['echeance'] ?? null) ?: null;
+            Database::connection()->prepare("UPDATE dossiers SET echeance = ? WHERE demande_id = ? AND statut = 'actif'")->execute([$ech, $id]);
+            $st = Database::connection()->prepare('SELECT id FROM dossiers WHERE demande_id = ?');
+            $st->execute([$id]);
+            foreach ($st->fetchAll(\PDO::FETCH_COLUMN) as $did) { Dossier::aligneEcheanceSurCotation((int) $did); }
         } catch (\Throwable $e) {
         }
     }
