@@ -681,6 +681,28 @@ class Dossier
      * Dossiers actifs dont l'échéance arrive dans les prochains jours (pas
      * encore en retard) — bloc "échéances à venir" du tableau de bord.
      */
+    /**
+     * L'échéance interne du dossier suit la validité du devis en cours (brouillon ou envoyé) :
+     * c'est la date avant laquelle le client doit répondre. Sans devis en cours ou sans validité, elle ne change pas.
+     */
+    public static function aligneEcheanceSurCotation(int $dossierId): bool
+    {
+        try {
+            $pdo = Database::connection();
+            $st = $pdo->prepare("SELECT MAX(validite_devis) FROM cotations WHERE dossier_id = ? AND statut IN ('brouillon', 'envoyee') AND validite_devis IS NOT NULL AND validite_devis != ''");
+            $st->execute([$dossierId]);
+            $v = $st->fetchColumn();
+            if (!$v) {
+                return false;
+            }
+            $up = $pdo->prepare("UPDATE dossiers SET echeance = ?, updated_at = ? WHERE id = ? AND statut = 'actif' AND (echeance IS NULL OR echeance != ?)");
+            $up->execute([$v, date('Y-m-d H:i:s'), $dossierId, $v]);
+            return $up->rowCount() > 0;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
     public static function echeancesAVenirFor(array $user, int $jours = 7, int $limite = 8, ?array $filialeIds = null, ?string $activite = null): array
     {
         $filialeIds = $filialeIds ?? Filiale::visibleIdsFor($user);

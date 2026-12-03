@@ -261,6 +261,7 @@ class Cotation
             }
 
             $pdo->commit();
+            Dossier::aligneEcheanceSurCotation($dossierId);
             return $cotationId;
         } catch (\Throwable $e) {
             $pdo->rollBack();
@@ -276,6 +277,8 @@ class Cotation
         }
         $stmt = Database::connection()->prepare('UPDATE cotations SET statut = ?, updated_at = ? WHERE id = ?');
         $stmt->execute([$statut, date('Y-m-d H:i:s'), $id]);
+        $cotDos = self::find($id);
+        if ($cotDos) { Dossier::aligneEcheanceSurCotation((int) $cotDos['dossier_id']); }
         if (self::colonnesPerte()) {
             // Date de perte à l'entrée en « refusée » ; effacée (ainsi que le motif) si le devis est rouvert.
             if ($statut === 'refusee') {

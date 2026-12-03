@@ -419,6 +419,8 @@ class DossierController
             return;
         }
 
+        Dossier::aligneEcheanceSurCotation((int) $dossier['id']); // rattrape les devis existants
+        $dossier = Dossier::find((int) $dossier['id']) ?: $dossier;
         if (Dossier::synchroniserEtape((int) $dossier['id'])) {
             $dossier = Dossier::find((int) $dossier['id']) ?: $dossier; // étape rattrapée d'après l'avancement réel
         }
