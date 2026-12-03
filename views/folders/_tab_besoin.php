@@ -22,6 +22,19 @@ use App\Core\View;
   <?php endif; ?>
 </div>
 
+<?php $complements = \App\Models\Demande::complementsDuDossier((int) $dossier['id']); ?>
+<?php if ($complements): ?>
+<div class="card">
+  <h2>Compléments reçus (<?= count($complements) ?>)</h2>
+  <?php foreach ($complements as $cp): ?>
+    <div class="quote-block" style="margin-bottom:10px">
+      « <?= nl2br(View::e($cp['message'] ?: $cp['objet'])) ?> »
+      <div class="hint" style="margin-top:6px">Demande <a href="/index.php?r=demandes/<?= (int) $cp['id'] ?>"><?= View::e($cp['reference']) ?></a><?= !empty($cp['recue_le']) ? ' du ' . date('d/m/Y', strtotime($cp['recue_le'])) : '' ?></div>
+    </div>
+  <?php endforeach; ?>
+</div>
+<?php endif; ?>
+
 <?php if ($demande): ?>
 <?php
   $lieuxConcernes = trim(($demande['lieu_livraison'] ?? '') . ((($demande['lieu_livraison'] ?? '') !== '' && ($demande['destination_pays'] ?? '') !== '') ? ', ' : '') . ($demande['destination_pays'] ?? ''));

@@ -376,6 +376,23 @@ class Demande
     }
 
     /**
+     * Demandes rattachées en complément à ce dossier (voie "Complément") :
+     * soit directement, soit via la demande d'origine du dossier.
+     */
+    public static function complementsDuDossier(int $dossierId): array
+    {
+        $dossier = Dossier::find($dossierId);
+        $origine = (int) ($dossier['demande_id'] ?? 0);
+        $stmt = Database::connection()->prepare(
+            "SELECT id, reference, objet, message, recue_le, created_at, qualification_notes FROM demandes
+             WHERE statut = 'rattachee' AND (linked_dossier_id = ? OR (linked_request_id = ? AND ? > 0))
+             ORDER BY created_at DESC"
+        );
+        $stmt->execute([$dossierId, $origine, $origine]);
+        return $stmt->fetchAll();
+    }
+
+    /**
      * Valeurs de canal distinctes déjà utilisées (filiales visibles) — pour
      * peupler le filtre Canal sans figer une liste en dur qui désynchroniserait
      * de l'import CSV (qui accepte n'importe quel texte de canal).
@@ -741,6 +758,7 @@ class Demande
         $stmt = Database::connection()->prepare(
             "SELECT id, reference, objet AS libelle, statut, created_at FROM demandes
              WHERE filiale_id IN ($placeholders) AND id != ?
+             AND NOT EXISTS (SELECT 1 FROM dossiers zd WHERE zd.demande_id = demandes.id)
              AND (reference LIKE ? OR objet LIKE ? OR expediteur_nom LIKE ? OR expediteur_entreprise LIKE ?)" . \App\Models\ActiviteAcces::sqlActivite('activite') . "
              ORDER BY created_at DESC LIMIT 15"
         );
