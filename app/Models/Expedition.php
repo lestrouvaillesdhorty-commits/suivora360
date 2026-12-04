@@ -384,6 +384,14 @@ class Expedition
         return $st->fetchAll();
     }
 
+    /** Encaissement d'une réservation (date) ou annulation (null). Sans effet avant migrate_v86.php. */
+    public static function marquerReservationPayee(int $id, ?string $date): void
+    {
+        try {
+            Database::connection()->prepare('UPDATE expedition_reservations SET paye_le = ? WHERE id = ?')->execute([$date, $id]);
+        } catch (\Throwable $e) { }
+    }
+
     public static function findReservation(int $id): ?array
     {
         $st = Database::connection()->prepare('SELECT * FROM expedition_reservations WHERE id = ?');

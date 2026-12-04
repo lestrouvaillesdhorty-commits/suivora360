@@ -201,6 +201,14 @@ if ($parSa):
       </tr>
     </tbody>
   </table></div>
+  <?php $enc = Pilotage::transportEncaissement($uSa, $filters);
+    if ($enc['a_encaisser'] || $enc['encaisse']):
+      $vAe = Pilotage::enDeviseCible($enc['a_encaisser'], $dSa, $uSa, $fSa); $vEn = Pilotage::enDeviseCible($enc['encaisse'], $dSa, $uSa, $fSa); ?>
+  <div style="display:flex;gap:24px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--border,#ddd)">
+    <div><div class="hint">À encaisser sur les expéditions (souvent payé à l'arrivée du colis)</div><strong style="font-size:1.2em;color:#b45309"><?= $cellule($vAe) ?></strong></div>
+    <div><div class="hint">Encaissé sur la période</div><strong style="font-size:1.2em;color:#059669"><?= $cellule($vEn) ?></strong></div>
+  </div>
+  <?php endif; ?>
 </div>
 <?php endif; ?>
 

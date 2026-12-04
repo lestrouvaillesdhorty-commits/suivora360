@@ -60,7 +60,13 @@ $tarifMode = Expedition::modeAchat($exp) === 'tarif';
           <?php if (!empty($r['cas_special'])): ?><div><span class="badge <?= ($r['validation_client'] ?? 'ok') === 'a_valider' ? 'badge-orange' : 'badge-green' ?>"><?= View::e($r['type_libelle'] ?? (Expedition::CAS_SPECIAUX[$r['cas_special']] ?? $r['cas_special'])) ?> · <?= ($r['validation_client'] ?? 'ok') === 'a_valider' ? 'à valider avec le client' : 'validé' . (!empty($r['valide_le']) ? ' le ' . date('d/m/Y', strtotime($r['valide_le'])) : '') ?></span>
           <?php if (($r['validation_client'] ?? 'ok') === 'a_valider' && $peutEcrire): ?>
             <form method="post" action="<?= $base ?>/valider-reservation" style="display:inline"><input type="hidden" name="csrf_token" value="<?= View::e($csrfToken) ?>"><input type="hidden" name="reservation_id" value="<?= (int) $r['id'] ?>"><button class="btn btn-sm btn-secondary" type="submit">Marquer validé</button></form>
-          <?php endif; ?></div><?php endif; ?></td>
+          <?php endif; ?></div><?php endif; ?>
+          <?php if (array_key_exists('paye_le', $r)): ?><div style="margin-top:4px">
+            <?php if (!empty($r['paye_le'])): ?><span class="badge badge-green">Encaissé le <?= date('d/m/Y', strtotime($r['paye_le'])) ?></span>
+              <?php if ($peutEcrire): ?><form method="post" action="<?= $base ?>/reservation-payee" style="display:inline"><input type="hidden" name="csrf_token" value="<?= View::e($csrfToken) ?>"><input type="hidden" name="reservation_id" value="<?= (int) $r['id'] ?>"><input type="hidden" name="action" value="annuler"><button class="btn btn-sm btn-secondary" type="submit">Annuler</button></form><?php endif; ?>
+            <?php else: ?><span class="badge badge-orange">À encaisser</span>
+              <?php if ($peutEcrire): ?><form method="post" action="<?= $base ?>/reservation-payee" style="display:inline"><input type="hidden" name="csrf_token" value="<?= View::e($csrfToken) ?>"><input type="hidden" name="reservation_id" value="<?= (int) $r['id'] ?>"><button class="btn btn-sm btn-secondary" type="submit">Marquer encaissé</button></form><?php endif; ?>
+            <?php endif; ?></div><?php endif; ?></td>
         <td data-label="Marchandise"><?= View::e(($r['type_libelle'] ?? '') !== '' ? $r['type_libelle'] : (Expedition::MARCHANDISES[$r['type_marchandise']] ?? '')) ?></td>
         <td data-label="Volume"><?= $r['volume'] !== null ? $fmt($r['volume'], 2) . ' m³' : '—' ?></td>
         <td data-label="Poids"><?= $r['poids'] !== null ? $fmt($r['poids']) . ' kg' : '—' ?><?php if ($r['poids'] !== null && Expedition::v60()): ?><div class="hint"><?= !empty($r['poids_confirme']) ? 'confirmé' : 'estimé' ?></div><?php endif; ?></td>

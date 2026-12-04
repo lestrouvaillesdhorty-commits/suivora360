@@ -631,6 +631,39 @@ class Pilotage
         return $res;
     }
 
+    /**
+     * Encaissement des expéditions (réservations des dossiers de logistique, et transport des dossiers d'achat) :
+     * [devise => montant] à encaisser (toutes dates) et [devise => montant] encaissé sur la période.
+     */
+    public static function transportEncaissement(array $user, array $filters): array
+    {
+        $r = ['a_encaisser' => [], 'encaisse' => []];
+        try {
+            if (!\App\Models\Expedition::disponible() || !\App\Core\Schema::colonne('expedition_reservations', 'paye_le')) {
+                return $r;
+            }
+            $ids = Filiale::visibleIdsFor($user);
+            if (!empty($filters['filiale_id'])) {
+                $ids = array_values(array_intersect($ids, [(int) $filters['filiale_id']]));
+            }
+            if (!$ids) {
+                return $r;
+            }
+            $in = implode(',', array_fill(0, count($ids), '?'));
+            $st = Database::connection()->prepare("SELECT r.prix_vente, r.paye_le, e.devise FROM expedition_reservations r INNER JOIN expeditions e ON e.id = r.expedition_id WHERE e.filiale_id IN ($in) AND r.prix_vente > 0");
+            $st->execute($ids);
+            foreach ($st->fetchAll() as $t) {
+                $dv = (string) ($t['devise'] ?: 'EUR');
+                if (empty($t['paye_le'])) {
+                    $r['a_encaisser'][$dv] = ($r['a_encaisser'][$dv] ?? 0) + (float) $t['prix_vente'];
+                } elseif ($t['paye_le'] >= $filters['date_debut'] && $t['paye_le'] <= $filters['date_fin']) {
+                    $r['encaisse'][$dv] = ($r['encaisse'][$dv] ?? 0) + (float) $t['prix_vente'];
+                }
+            }
+        } catch (\Throwable $e) { }
+        return $r;
+    }
+
     /** Fusionne plusieurs listes « non convertis » ([devise => ['n'=>, 'total'=>]]) en une seule. */
     public static function fusionnerNonConvertis(array ...$listes): array
     {

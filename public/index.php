@@ -890,6 +890,7 @@ $router->post('/expeditions/{id}/modifier-reservation', function ($params) { Aut
 $router->post('/expeditions/{id}/formalites', function ($params) { Auth::requireLogin(); (new \App\Controllers\ExpeditionController())->formalites($params); });
 $router->post('/expeditions/{id}/documents', function ($params) { Auth::requireLogin(); (new \App\Controllers\ExpeditionController())->document($params); });
 $router->post('/expeditions/{id}/valider-reservation', function ($params) { Auth::requireLogin(); (new \App\Controllers\ExpeditionController())->validerReservation($params); });
+$router->post('/expeditions/{id}/reservation-payee', function ($params) { Auth::requireLogin(); (new \App\Controllers\ExpeditionController())->reservationPayee($params); });
 $router->post('/expeditions/{id}/supprimer-reservation', function ($params) { Auth::requireLogin(); (new \App\Controllers\ExpeditionController())->supprimerReservation($params); });
 
 // Cotations client
@@ -920,6 +921,10 @@ $router->get('/cotations/{id}/envoyer', function ($params) {
 $router->post('/cotations/{id}/envoyee', function ($params) {
     Auth::requireLogin();
     (new CotationController())->marquerEnvoyee($params);
+});
+$router->post('/cotations/{id}/transport-paye', function ($params) {
+    Auth::requireLogin();
+    (new CotationController())->transportPaye($params);
 });
 $router->post('/cotations/{id}/statut', function ($params) {
     Auth::requireLogin();

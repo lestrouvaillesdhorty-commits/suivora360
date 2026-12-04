@@ -456,4 +456,23 @@ class ExpeditionController
         header('Location: ' . $retour);
         exit;
     }
+
+    /** Marque une réservation comme encaissée (le client paie souvent à l'arrivée du colis) ou annule. */
+    public function reservationPayee(array $params): void
+    {
+        $exp = $this->charger($params, true);
+        if (!$exp) {
+            return;
+        }
+        $r = Expedition::findReservation((int) ($_POST['reservation_id'] ?? 0));
+        if ($r && (int) $r['expedition_id'] === (int) $exp['id']) {
+            $date = ($_POST['action'] ?? '') === 'annuler' ? null : (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_POST['date'] ?? '')) ? $_POST['date'] : date('Y-m-d'));
+            Expedition::marquerReservationPayee((int) $r['id'], $date);
+            AuditLog::log((int) $exp['filiale_id'], (int) Auth::user()['id'], 'reservation_encaissee', 'expedition', (int) $exp['id'], ($r['client_nom'] ?: 'Dossier ' . $r['dossier_id']) . ' : ' . ($date ?? 'annulé'));
+            View::flash('succes', $date ? 'Paiement enregistré.' : 'Encaissement annulé.');
+        }
+        $retour = !empty($_POST['retour_dossier']) ? '/index.php?r=dossiers/' . (int) $_POST['retour_dossier'] . '&onglet=execution' : '/index.php?r=expeditions/' . $exp['id'];
+        header('Location: ' . $retour);
+        exit;
+    }
 }

@@ -87,6 +87,17 @@ $commandeExistante = Commande::findByDossier((int) $cotation['dossier_id']);
       <div class="info-row"><span class="label">Mode de paiement négocié</span><span><?= View::e(Demande::MODES_PAIEMENT[$cotation['mode_paiement_negocie']] ?? $cotation['mode_paiement_negocie']) ?: '—' ?></span></div>
       <?php if (!empty($cotation['transport_mode'])): ?><div class="info-row"><span class="label">Transport</span><span><?= $cotation['transport_mode'] === 'inclus' ? 'Inclus dans le prix' . (isset($cotation['transport_cout']) ? ' — coût imputé ' . number_format((float) $cotation['transport_cout'], 2, ',', ' ') . ' ' . View::e((string) $cotation['transport_devise']) . ' déduit de la marge' : '') 
     : 'Facturé à part — ' . number_format((float) $cotation['transport_prix'], 2, ',', ' ') . ' ' . View::e((string) $cotation['transport_devise']) . (isset($cotation['transport_cout']) ? ' (coût ' . number_format((float) $cotation['transport_cout'], 2, ',', ' ') . ', marge transport ' . number_format((float) $cotation['transport_prix'] - (float) $cotation['transport_cout'], 2, ',', ' ') . ')' : '') ?></span></div><?php endif; ?>
+      <?php if (($cotation['transport_mode'] ?? '') === 'a_part' && \App\Core\Schema::colonne('cotations', 'transport_paye_le') && Auth::canGererCotations()): ?>
+      <div class="info-row"><span class="label">Paiement du transport</span><span>
+        <?php if (!empty($cotation['transport_paye_le'])): ?>
+          <strong style="color:#059669">Encaissé le <?= date('d/m/Y', strtotime($cotation['transport_paye_le'])) ?></strong>
+          <form method="post" action="/index.php?r=cotations/<?= (int) $cotation['id'] ?>/transport-paye" style="display:inline;margin-left:8px"><input type="hidden" name="csrf_token" value="<?= View::e($csrfToken) ?>"><input type="hidden" name="action" value="annuler"><button type="submit" class="btn btn-secondary btn-sm">Annuler</button></form>
+        <?php else: ?>
+          <strong style="color:#b45309">À encaisser</strong> (souvent à l'arrivée du colis)
+          <form method="post" action="/index.php?r=cotations/<?= (int) $cotation['id'] ?>/transport-paye" style="display:inline-flex;gap:6px;align-items:center;margin-left:8px;flex-wrap:wrap"><input type="hidden" name="csrf_token" value="<?= View::e($csrfToken) ?>"><input type="date" name="date" value="<?= date('Y-m-d') ?>" style="width:auto"><button type="submit" class="btn btn-primary btn-sm">Marquer encaissé</button></form>
+        <?php endif; ?>
+      </span></div>
+      <?php endif; ?>
       <div class="info-row"><span class="label">Incoterm client</span><span><?= View::e(Demande::INCOTERMS[$cotation['incoterm_client']] ?? $cotation['incoterm_client']) ?: '—' ?></span></div>
       <div class="info-row"><span class="label">Validité</span><span><?= $cotation['validite_devis'] ? date('d/m/Y', strtotime($cotation['validite_devis'])) : '—' ?></span></div>
     </div>

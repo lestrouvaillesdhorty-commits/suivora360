@@ -419,4 +419,27 @@ class CotationController
         header('Location: /index.php?r=cotations/' . (int) $cotation['id']);
         exit;
     }
+
+    /** Marque le transport facturé à part comme encaissé (ou annule). */
+    public function transportPaye(array $params): void
+    {
+        if (!Auth::canGererCotations()) {
+            http_response_code(403);
+            View::render('errors/403');
+            return;
+        }
+        $cotation = $this->cotationAccessible($params);
+        if (!$cotation) {
+            return;
+        }
+        if (Auth::verifyCsrf($_POST['csrf_token'] ?? null) && ($cotation['transport_mode'] ?? '') === 'a_part' && \App\Core\Schema::colonne('cotations', 'transport_paye_le')) {
+            $date = ($_POST['action'] ?? '') === 'annuler' ? null : (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_POST['date'] ?? '')) ? $_POST['date'] : date('Y-m-d'));
+            \App\Core\Database::connection()->prepare('UPDATE cotations SET transport_paye_le = ? WHERE id = ?')->execute([$date, (int) $cotation['id']]);
+            if (!empty($cotation['transport_reservation_id'])) { \App\Models\Expedition::marquerReservationPayee((int) $cotation['transport_reservation_id'], $date); }
+            AuditLog::log((int) $cotation['filiale_id'], (int) Auth::user()['id'], 'transport_encaisse', 'cotation', (int) $cotation['id'], $date ?? 'annulé');
+            View::flash('succes', $date ? 'Transport marqué comme encaissé.' : 'Encaissement du transport annulé.');
+        }
+        header('Location: /index.php?r=cotations/' . (int) $cotation['id']);
+        exit;
+    }
 }
