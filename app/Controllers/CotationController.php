@@ -154,6 +154,7 @@ class CotationController
             return;
         }
         $_POST['transport_prix'] = $prix;
+        $_POST['transport_cout'] = $cout; // coût réel du transport : sert à calculer la marge du transport
         $items[] = ['designation' => 'Transport ' . $exp['origine'] . ' → ' . $exp['destination'] . ' (' . $exp['reference'] . ')', 'quantite' => 1, 'unite' => 'forfait', 'prix_unitaire' => $prix,
             'conditionnement' => '', 'reference' => '', 'marque' => '', 'caracteristiques' => '', 'remise_pct' => ''];
         $tva = (float) str_replace(',', '.', (string) ($_POST['tva_taux'] ?? 0));

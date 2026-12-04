@@ -586,6 +586,22 @@ class Pilotage
         $st->execute(array_merge($ids, [$filters['date_debut'], $filters['date_fin']]));
         $cible = (string) ($filters['devise'] ?? 'EUR');
         $out = [];
+        // Transport des dossiers d'achat (facturé à part) : prix = CA, prix − coût = marge du transport.
+        try {
+            if (\App\Models\Cotation::colonnesTransport()) {
+                $stT = Database::connection()->prepare("SELECT co.transport_prix, co.transport_cout, co.transport_devise, co.dossier_id FROM cotations co WHERE co.filiale_id IN ($in) AND co.statut = 'acceptee' AND co.transport_mode = 'a_part' AND co.transport_prix IS NOT NULL AND co.created_at >= ? AND co.created_at <= ?");
+                $stT->execute(array_merge($ids, [$filters['date_debut'] . ' 00:00:00', $filters['date_fin'] . ' 23:59:59']));
+                foreach ($stT->fetchAll() as $t) {
+                    $dv = (string) ($t['transport_devise'] ?: 'EUR');
+                    $k = 'Transport des dossiers d\'achat';
+                    $out[$k] ??= ['nb' => 0, 'dossiers' => [], 'ca_dev' => [], 'marge_dev' => []];
+                    $out[$k]['nb']++;
+                    $out[$k]['dossiers'][(int) $t['dossier_id']] = true;
+                    $out[$k]['ca_dev'][$dv] = ($out[$k]['ca_dev'][$dv] ?? 0) + (float) $t['transport_prix'];
+                    if ($t['transport_cout'] !== null) { $out[$k]['marge_dev'][$dv] = ($out[$k]['marge_dev'][$dv] ?? 0) + (float) $t['transport_prix'] - (float) $t['transport_cout']; }
+                }
+            }
+        } catch (\Throwable $eT) { }
         foreach ($st->fetchAll() as $e) {
             $res = \App\Models\Expedition::reservations((int) $e['id']);
             if (!$res) {

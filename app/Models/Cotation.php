@@ -190,9 +190,9 @@ class Cotation
             $remiseGlobaleMontant = round($apresLignes - $montantHt, 2);
             $montantBrut = round($apresLignes + $remiseLignes, 2);
         }
-        // Transport « inclus dans le prix » : le coût imputé de la réservation d'expédition réduit la marge (coût rendu).
+        // Transport (inclus ou facturé à part) : le coût imputé de la réservation d'expédition réduit la marge. Facturé à part, son prix est déjà dans le HT : la marge = HT − achat − coût transport = marge marchandises + marge transport.
         $transportMode = in_array($data['transport_mode'] ?? '', ['inclus', 'a_part'], true) ? $data['transport_mode'] : null;
-        $transportCout = $transportMode === 'inclus' && ($data['transport_cout'] ?? '') !== '' ? (float) $data['transport_cout'] : null;
+        $transportCout = $transportMode && ($data['transport_cout'] ?? '') !== '' ? (float) $data['transport_cout'] : null;
         $margeMontant = ($montantAchat !== null) ? round(($montantHt ?? $montantTotal) - $montantAchat - ($transportCout ?? 0), 2) : null;
 
         // [ajouté 06/10, étape 3] Nouvelle version : même référence que la

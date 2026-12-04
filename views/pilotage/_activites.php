@@ -183,14 +183,14 @@ if ($parSa):
 ?>
 <div class="card">
   <h2>Chiffre d'affaires par sous-activité</h2>
-  <div class="hint" style="margin-bottom:8px">Réservations des expéditions de la période, regroupées par sous-activité. Montants en <?= View::e($dSa) ?>, équivalent indiqué dessous.</div>
+  <div class="hint" style="margin-bottom:8px">Réservations des expéditions de la période, regroupées par sous-activité, plus le transport facturé à part sur les dossiers d'achat (devis acceptés). Montants en <?= View::e($dSa) ?>, équivalent indiqué dessous.</div>
   <div style="overflow-x:auto"><table style="width:100%;min-width:520px">
     <thead><tr><th>Sous-activité</th><th>Dossiers</th><th>CA HT</th><?php if ($voitMarges): ?><th>Marge</th><?php endif; ?><th>Part du CA</th></tr></thead>
     <tbody>
     <?php foreach ($parSa as $nom => $r): ?>
       <tr>
         <td><?= View::e($nom) ?></td>
-        <td><?= (int) $r['dossiers'] ?> <span class="hint">(<?= (int) $r['nb'] ?> réserv.)</span></td>
+        <td><?= (int) $r['dossiers'] ?> <span class="hint">(<?= (int) $r["nb"] ?> opér.)</span></td>
         <td><?= $cellule((float) $r['ca']) ?></td>
         <?php if ($voitMarges): ?><td><?= $cellule((float) $r['marge']) ?></td><?php endif; ?>
         <td><?= $totCa > 0 ? Pilotage::fmtPct($r['ca'] / $totCa * 100) : '—' ?></td>
