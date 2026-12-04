@@ -338,7 +338,7 @@ if ($lignesRevient && $fraisRepartis > 0.004):
       dv = $('devise_devis'), dOffre = $('devise_achat'), taux = $('taux_change'), bloc = $('bloc-taux');
   var T = <?= json_encode(['EUR' => ['XAF' => $tauxEurFcfa, 'XOF' => $tauxEurFcfa], 'XAF' => ['EUR' => 1 / max($tauxEurFcfa, 0.0001), 'XOF' => 1], 'XOF' => ['EUR' => 1 / max($tauxEurFcfa, 0.0001), 'XAF' => 1]]) ?>;
   var auto = !<?= $cotationPrecedente ? 'true' : 'false' ?>, tauxManuel = <?= $tauxPrec > 0 ? 'true' : 'false' ?>;
-  var prevTx = NaN, prevM = 0;
+  var prevTx = NaN, prevM = 0, lignesPilotent = false; // vrai dès que la personne saisit/modifie les articles : le total suit alors la somme des lignes
   var r2 = function (x) { return (Math.round(x * 100) / 100).toFixed(2); };
   var num = function (el) { var v = el ? parseFloat(el.value) : NaN; return v; };
   function memeDevise() { return dv.value === dOffre.value; }
@@ -387,7 +387,8 @@ if ($lignesRevient && $fraisRepartis > 0.004):
     }
     var s = sommeLignes();
     if (auto) {
-      if (!isNaN(a) && !isNaN(tx) && tx > 0) ht.value = r2(net(a * tx * (1 + m / 100)));
+      if (lignesPilotent && s !== null) ht.value = r2(net(s));
+      else if (!isNaN(a) && !isNaN(tx) && tx > 0) ht.value = r2(net(a * tx * (1 + m / 100)));
       else if (s !== null) ht.value = r2(net(s));
       depuisHt();
     }
@@ -396,14 +397,14 @@ if ($lignesRevient && $fraisRepartis > 0.004):
   ttc.addEventListener('input', function () { auto = false; var t = num(tva), v = num(ttc); if (!isNaN(v)) ht.value = r2(v / (1 + (isNaN(t) ? 0 : t) / 100)); affTva(); });
   tva.addEventListener('change', depuisHt);
   if (glob) glob.addEventListener('input', function () { auto = true; recalc(); });
-  [achat, marge].forEach(function (el) { if (el) el.addEventListener('input', function () { auto = true; recalc(); }); });
+  [achat, marge].forEach(function (el) { if (el) el.addEventListener('input', function () { auto = true; lignesPilotent = false; recalc(); }); });
   taux.addEventListener('input', function () { tauxManuel = true; auto = true; recalc(); });
   dv.addEventListener('change', function () { tauxManuel = false; majTaux(); auto = true; recalc(); });
   body.addEventListener('input', function (e) {
     if (e.target.name === 'item_prix_unitaire[]') { e.target.removeAttribute('data-cout'); e.target.dataset.manuel = '1'; }
-    var s = sommeLignes(); if (auto && s !== null && isNaN(num(achat))) { ht.value = r2(net(s)); depuisHt(); } else if (auto && !isNaN(num(achat))) { recalc(); }
+    lignesPilotent = true; recalc();
   });
-  body.addEventListener('click', function () { setTimeout(sommeLignes, 0); });
+  body.addEventListener('click', function (e) { if (e.target.closest('button')) setTimeout(function () { lignesPilotent = true; recalc(); }, 0); });
 
   // 2e devise facultative : taux proposé d'après les paramètres, aperçu du montant.
   var d2on = $('d2_on'), d2dev = $('d2_dev'), d2tx = $('d2_taux'), d2man = !!d2tx.value;
