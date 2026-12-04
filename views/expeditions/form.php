@@ -11,28 +11,33 @@ $action = $exp ? '/index.php?r=expeditions/' . (int) $exp['id'] . '/modifier' : 
 <div class="page-header"><h1><?= $exp ? 'Modifier ' . View::e($exp['reference']) : 'Nouvelle expédition' ?></h1></div>
 <form method="post" action="<?= $action ?>" class="card">
   <input type="hidden" name="csrf_token" value="<?= View::e($csrfToken) ?>">
+  <h3 style="margin:4px 0 12px;font-size:17px">1. Le départ</h3>
+  <div class="hint" style="margin:-6px 0 12px">D'où vers où, et pour quelle activité.</div>
   <?php if (!$exp): ?>
   <div class="form-group"><label>Filiale</label>
     <select name="filiale_id" required><?php foreach ($filiales as $f): ?><option value="<?= (int) $f['id'] ?>"><?= View::e($f['nom']) ?></option><?php endforeach; ?></select></div>
   <?php endif; ?>
-  <?php if (Expedition::v60()): ?>
-  <div class="form-group"><label>Achat du transport</label>
-    <select name="mode_achat" id="mode-achat"><?php foreach (Expedition::MODES_ACHAT as $k => $l): ?><option value="<?= $k ?>" <?= (($e['mode_achat'] ?? 'capacite') === $k) ? 'selected' : '' ?>><?= View::e($l) ?></option><?php endforeach; ?></select>
-    <div class="hint">« À la demande » : vous n'achetez pas de place d'avance. Les clients s'ajoutent, chaque réservation est valorisée au tarif de votre transitaire, et vous décidez du départ.</div></div>
-  <?php endif; ?>
-  <div class="form-row">
-    <div class="form-group"><label>Type</label><select name="type"><?php foreach (Expedition::TYPES as $k => $l): ?><option value="<?= $k ?>" <?= ($e['type'] ?? '') === $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></div>
-    <div class="form-group"><label>Mode</label><select name="mode"><?php foreach (Expedition::MODES as $k => $l): ?><option value="<?= $k ?>" <?= ($e['mode'] ?? '') === $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></div>
-  </div>
   <?php $saListe = []; try { $saListe = \App\Models\SousActivite::nomsActifs((int) (($filiales[0]['id'] ?? 0)))['Transport et logistique'] ?? []; } catch (\Throwable $eSa) { } ?>
   <?php if ($saListe): ?>
   <div class="form-group"><label>Sous-activité</label><select name="sous_activite"><option value="">Selon le mode</option><?php foreach ($saListe as $n): ?><option <?= ($e['sous_activite'] ?? '') === $n ? 'selected' : '' ?>><?= View::e($n) ?></option><?php endforeach; ?></select>
     <div class="hint">Sert à calculer le chiffre d'affaires de chaque sous-activité dans Pilotage et à reprendre le tarif de la grille.</div></div>
   <?php endif; ?>
   <div class="form-row">
+    <div class="form-group"><label>Type</label><select name="type"><?php foreach (Expedition::TYPES as $k => $l): ?><option value="<?= $k ?>" <?= ($e['type'] ?? '') === $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></div>
+    <div class="form-group"><label>Mode</label><select name="mode"><?php foreach (Expedition::MODES as $k => $l): ?><option value="<?= $k ?>" <?= ($e['mode'] ?? '') === $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></div>
+  </div>
+  <div class="form-row">
     <div class="form-group"><label>Origine</label><input type="text" name="origine" required value="<?= $v('origine') ?>" placeholder="Ex. Douala"></div>
     <div class="form-group"><label>Destination</label><input type="text" name="destination" required value="<?= $v('destination') ?>" placeholder="Ex. Le Havre"></div>
   </div>
+  <div class="form-row">
+    <div class="form-group"><label>Devise de ce départ</label>
+      <?php $devCour = $v('devise', 'EUR'); $devListe = \App\Models\DepartsPublics::DEVISES; if (!in_array($devCour, $devListe, true)) { $devListe[] = $devCour; } ?>
+      <select name="devise" id="exp-devise"><?php foreach ($devListe as $dv): ?><option value="<?= View::e($dv) ?>" <?= $devCour === $dv ? 'selected' : '' ?>><?= View::e($dv === 'EUR' ? 'EUR (€)' : (in_array($dv, ['XAF', 'XOF'], true) ? $dv . ' (FCFA)' : $dv)) ?></option><?php endforeach; ?></select>
+      <div class="hint">Un départ, une devise : coût, tarifs et réservations. Cameroun → France en FCFA, Paris → Douala en EUR : créez un départ par sens.<?php if ($tauxExp > 0): ?> Taux utilisé pour la conversion affichée : 1 € = <?= View::e(rtrim(rtrim(number_format($tauxExp, 3, ',', ''), '0'), ',')) ?> FCFA.<?php endif; ?></div></div>
+  </div>
+  <h3 style="margin:26px 0 12px;padding-top:16px;border-top:1px solid #e5e7eb;font-size:17px">2. Transport et achat</h3>
+  <div class="hint" style="margin:-6px 0 12px">Votre transitaire et ce que le transport vous coûte.</div>
   <?php $transitaires = $transitaires ?? []; $tarifsTr = $tarifsTransitaires ?? []; ?>
   <?php if ($transitaires): ?>
   <div class="form-group"><label>Transitaire</label>
@@ -46,11 +51,11 @@ $action = $exp ? '/index.php?r=expeditions/' . (int) $exp['id'] . '/modifier' : 
   <div class="form-group"><label>Partenaire transitaire</label><input type="text" name="partenaire" value="<?= $v('partenaire') ?>">
     <div class="hint">Astuce : ajoutez vos transitaires dans Fournisseurs (catégorie Transitaire) pour les choisir dans une liste et y enregistrer leurs tarifs.</div></div>
   <?php endif; ?>
-  <div class="form-row">
-    <div class="form-group"><label>Clôture des réservations</label><input type="date" name="cloture_reservations" value="<?= $v('cloture_reservations') ?>"></div>
-    <div class="form-group"><label>Départ (à renseigner quand le transitaire le confirme)</label><input type="date" name="date_depart" value="<?= $v('date_depart') ?>"></div>
-    <div class="form-group"><label>Arrivée prévue</label><input type="date" name="date_arrivee" value="<?= $v('date_arrivee') ?>"></div>
-  </div>
+  <?php if (Expedition::v60()): ?>
+  <div class="form-group"><label>Achat du transport</label>
+    <select name="mode_achat" id="mode-achat"><?php foreach (Expedition::MODES_ACHAT as $k => $l): ?><option value="<?= $k ?>" <?= (($e['mode_achat'] ?? 'capacite') === $k) ? 'selected' : '' ?>><?= View::e($l) ?></option><?php endforeach; ?></select>
+    <div class="hint">« À la demande » : vous n'achetez pas de place d'avance. Les clients s'ajoutent, chaque réservation est valorisée au tarif de votre transitaire, et vous décidez du départ.</div></div>
+  <?php endif; ?>
   <div id="bloc-capacite">
   <div class="form-row">
     <div class="form-group"><label>Capacité (m³)</label><input type="text" name="capacite_volume" inputmode="decimal" value="<?= $v('capacite_volume') ?>"></div>
@@ -69,13 +74,13 @@ $action = $exp ? '/index.php?r=expeditions/' . (int) $exp['id'] . '/modifier' : 
       <div class="form-group"><label>Alimentaire : montant</label><input type="text" name="tarif_achat_alim" inputmode="decimal" value="<?= $v('tarif_achat_alim') ?>"></div>
     </div>
   </div>
+  <h3 style="margin:26px 0 12px;padding-top:16px;border-top:1px solid #e5e7eb;font-size:17px">3. Dates et suivi</h3>
   <div class="form-row">
-    <div class="form-group"><label>Devise de ce départ</label>
-      <?php $devCour = $v('devise', 'EUR'); $devListe = \App\Models\DepartsPublics::DEVISES; if (!in_array($devCour, $devListe, true)) { $devListe[] = $devCour; } ?>
-      <select name="devise" id="exp-devise"><?php foreach ($devListe as $dv): ?><option value="<?= View::e($dv) ?>" <?= $devCour === $dv ? 'selected' : '' ?>><?= View::e($dv === 'EUR' ? 'EUR (€)' : (in_array($dv, ['XAF', 'XOF'], true) ? $dv . ' (FCFA)' : $dv)) ?></option><?php endforeach; ?></select>
-      <div class="hint">Un départ, une devise : coût, tarifs et réservations. Cameroun → France en FCFA, Paris → Douala en EUR : créez un départ par sens.<?php if ($tauxExp > 0): ?> Taux utilisé pour la conversion affichée : 1 € = <?= View::e(rtrim(rtrim(number_format($tauxExp, 3, ',', ''), '0'), ',')) ?> FCFA.<?php endif; ?></div></div>
-    <div class="form-group"><label>N° de suivi / conteneur</label><input type="text" name="numero_suivi" value="<?= $v('numero_suivi') ?>"></div>
+    <div class="form-group"><label>Clôture des réservations</label><input type="date" name="cloture_reservations" value="<?= $v('cloture_reservations') ?>"></div>
+    <div class="form-group"><label>Départ (à renseigner quand le transitaire le confirme)</label><input type="date" name="date_depart" value="<?= $v('date_depart') ?>"></div>
+    <div class="form-group"><label>Arrivée prévue</label><input type="date" name="date_arrivee" value="<?= $v('date_arrivee') ?>"></div>
   </div>
+  <div class="form-group"><label>N° de suivi / conteneur</label><input type="text" name="numero_suivi" value="<?= $v('numero_suivi') ?>"></div>
   <?php if (\App\Core\Schema::colonne('expeditions', 'public_affiche')): $v67 = \App\Models\DepartsPublics::v67(); $org = (string) ($e['public_organisation'] ?? 'capacite'); ?>
   <div class="card" id="page-publique" style="background:#f7fafc;margin:10px 0 14px">
     <h3 style="margin:0 0 6px;font-size:15px">Page publique des départs</h3>

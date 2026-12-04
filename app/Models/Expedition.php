@@ -38,10 +38,13 @@ class Expedition
     {
         try { \App\Models\DepartsPublics::viderTout(); } catch (\Throwable $eC) { }
         $suppV = self::v60() ? (float) ($r['supplement_vente'] ?? 0) : 0.0;
-        $prix = round(self::prix((string) $r['tarification'], (float) $r['tarif_unitaire'], $d['volume'], $d['poids'], $d['colis'], $d['palettes']) + $suppV, 2);
+        // Mode de facturation et prix au client modifiables (au kilo, au m³, par colis, par palette ou forfait).
+        $tarification = isset(self::TARIFICATIONS[$d['tarification'] ?? '']) ? $d['tarification'] : (string) $r['tarification'];
+        $tarifU = ($d['tarif_unitaire'] ?? null) !== null ? max(0.0, (float) $d['tarif_unitaire']) : (float) $r['tarif_unitaire'];
+        $prix = round(self::prix($tarification, $tarifU, $d['volume'], $d['poids'], $d['colis'], $d['palettes']) + $suppV, 2);
         $pdo = Database::connection();
-        $pdo->prepare('UPDATE expedition_reservations SET volume = ?, poids = ?, colis = ?, palettes = ?, prix_vente = ? WHERE id = ?')
-            ->execute([$d['volume'], $d['poids'], $d['colis'], $d['palettes'], $prix, (int) $r['id']]);
+        $pdo->prepare('UPDATE expedition_reservations SET volume = ?, poids = ?, colis = ?, palettes = ?, tarification = ?, tarif_unitaire = ?, prix_vente = ? WHERE id = ?')
+            ->execute([$d['volume'], $d['poids'], $d['colis'], $d['palettes'], $tarification, $tarifU, $prix, (int) $r['id']]);
         if (self::v60()) {
             $pdo->prepare('UPDATE expedition_reservations SET poids_confirme = ? WHERE id = ?')->execute([!empty($d['poids_confirme']) ? 1 : 0, (int) $r['id']]);
         }

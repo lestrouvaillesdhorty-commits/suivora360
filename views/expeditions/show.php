@@ -102,6 +102,10 @@ $tarifMode = Expedition::modeAchat($exp) === 'tarif';
               <div class="form-group"><label>Palettes</label><input type="text" name="palettes" inputmode="numeric" value="<?= $rm['palettes'] !== null ? (int) $rm['palettes'] : '' ?>"></div>
               </div>
 <?php if (Expedition::v60()): ?><label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" name="poids_confirme" value="1" <?= !empty($rm['poids_confirme']) ? 'checked' : '' ?>> Poids confirmé par le transitaire</label><?php endif; ?>
+              <div class="form-row">
+                <div class="form-group"><label>Facturé</label><select name="tarification"><?php foreach (['kg' => 'Au kilo', 'm3' => 'Au m³', 'colis' => 'Par colis', 'palette' => 'Par palette', 'forfait' => 'Forfait total'] as $k => $l): ?><option value="<?= $k ?>" <?= ($rm['tarification'] ?? '') === $k ? 'selected' : '' ?>><?= View::e($l) ?></option><?php endforeach; ?></select></div>
+                <div class="form-group"><label>Prix au client (par unité, ou total si forfait)</label><input type="text" name="tarif_unitaire" inputmode="decimal" value="<?= View::e(rtrim(rtrim(number_format((float) $rm['tarif_unitaire'], 2, '.', ''), '0'), '.')) ?>"></div>
+              </div>
               <div class="hint">Le prix vendu et le coût sont recalculés.</div>
               <button class="btn btn-primary" type="submit">Enregistrer</button> <a class="btn btn-secondary" href="<?= $base ?>">Annuler</a>
             </form>

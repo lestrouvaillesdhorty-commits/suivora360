@@ -342,6 +342,7 @@ class ExpeditionController
                 'volume' => $this->numerique($_POST['volume'] ?? ''), 'poids' => $this->numerique($_POST['poids'] ?? ''),
                 'colis' => $this->entier($_POST['colis'] ?? ''), 'palettes' => $this->entier($_POST['palettes'] ?? ''),
                 'poids_confirme' => !empty($_POST['poids_confirme']),
+                'tarification' => $_POST['tarification'] ?? null, 'tarif_unitaire' => $this->numerique($_POST['tarif_unitaire'] ?? ''),
                 'type_produit_id' => (($t = \App\Models\TypeProduit::find((int) ($_POST['type_produit_id'] ?? 0))) && (int) $t['filiale_id'] === (int) $exp['filiale_id']) ? (int) $t['id'] : 0,
             ]);
             AuditLog::log((int) $exp['filiale_id'], (int) Auth::user()['id'], 'reservation_modifiee', 'expedition', (int) $exp['id'], (string) ($r['client_nom'] ?: 'Dossier ' . $r['dossier_id']));
