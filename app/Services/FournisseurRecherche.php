@@ -19,7 +19,7 @@ use App\Models\Fournisseur;
 class FournisseurRecherche
 {
     private const API_URL = 'https://api.anthropic.com/v1/messages';
-    private const MODEL = 'claude-sonnet-4-5-20250929';
+    private const MODEL = 'claude-sonnet-5-5';
 
     /** Modèle réglable dans .env (ANTHROPIC_MODEL_EXTRACTION) pour choisir un modèle moins coûteux sans toucher au code. */
     private static function modele(): string
