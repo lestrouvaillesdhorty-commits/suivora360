@@ -24,6 +24,11 @@ $action = $exp ? '/index.php?r=expeditions/' . (int) $exp['id'] . '/modifier' : 
     <div class="form-group"><label>Type</label><select name="type"><?php foreach (Expedition::TYPES as $k => $l): ?><option value="<?= $k ?>" <?= ($e['type'] ?? '') === $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></div>
     <div class="form-group"><label>Mode</label><select name="mode"><?php foreach (Expedition::MODES as $k => $l): ?><option value="<?= $k ?>" <?= ($e['mode'] ?? '') === $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></div>
   </div>
+  <?php $saListe = []; try { $saListe = \App\Models\SousActivite::nomsActifs((int) (($filiales[0]['id'] ?? 0)))['Transport et logistique'] ?? []; } catch (\Throwable $eSa) { } ?>
+  <?php if ($saListe): ?>
+  <div class="form-group"><label>Sous-activité</label><select name="sous_activite"><option value="">Selon le mode</option><?php foreach ($saListe as $n): ?><option <?= ($e['sous_activite'] ?? '') === $n ? 'selected' : '' ?>><?= View::e($n) ?></option><?php endforeach; ?></select>
+    <div class="hint">Sert à calculer le chiffre d'affaires de chaque sous-activité dans Pilotage et à reprendre le tarif de la grille.</div></div>
+  <?php endif; ?>
   <div class="form-row">
     <div class="form-group"><label>Origine</label><input type="text" name="origine" required value="<?= $v('origine') ?>" placeholder="Ex. Douala"></div>
     <div class="form-group"><label>Destination</label><input type="text" name="destination" required value="<?= $v('destination') ?>" placeholder="Ex. Le Havre"></div>

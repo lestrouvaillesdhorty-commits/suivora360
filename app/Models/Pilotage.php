@@ -535,6 +535,86 @@ class Pilotage
         return ['montant' => null, 'convertible' => false, 'taux' => null, 'taux_date' => null, 'devise_origine' => $origine];
     }
 
+    /** Somme d'un tableau [devise => montant] converti dans la devise de reporting (montants non convertibles ignorés). */
+    public static function enDeviseCible(array $parDevise, string $cible, array $user, ?int $filialeId = null): float
+    {
+        $ids = Filiale::visibleIdsFor($user);
+        if ($filialeId) {
+            $ids = array_values(array_intersect($ids, [$filialeId]));
+        }
+        $fid = (int) ($ids[0] ?? 0);
+        $lignes = [];
+        foreach ($parDevise as $dv => $m) {
+            $lignes[] = ['montant' => (float) $m, 'devise' => (string) $dv, 'filiale_id' => $fid];
+        }
+        return (float) self::agregerMontants($lignes, $cible, $ids)['total'];
+    }
+
+    /** Équivalent d'un montant exprimé dans la devise de reporting, dans l'autre devise, au taux de la filiale : [montant, devise]. */
+    public static function equivalentAutreDevise(float $montant, string $cible, array $user, ?int $filialeId = null): array
+    {
+        $ids = Filiale::visibleIdsFor($user);
+        if ($filialeId) {
+            $ids = array_values(array_intersect($ids, [$filialeId]));
+        }
+        $fid = (int) ($ids[0] ?? 0);
+        $autre = in_array(strtoupper($cible), ['FCFA', 'XAF', 'XOF', 'CFA'], true) ? 'EUR' : 'FCFA';
+        $r = self::convertir($montant, $cible, $autre, $fid, self::chargerTaux($ids));
+        return [$r['convertible'] ? (float) $r['montant'] : null, $autre, $r['taux'] ?? null];
+    }
+
+    /**
+     * CA et marge de la logistique par sous-activité : une ligne par réservation d'expédition de la période,
+     * regroupée par sous-activité de l'expédition, convertie dans la devise de reporting.
+     * Retour : [sous-activité => ['nb' => réservations, 'dossiers' => dossiers distincts, 'ca' => float, 'marge' => float]].
+     */
+    public static function logistiqueParSousActivite(array $user, array $filters): array
+    {
+        if (!\App\Models\Expedition::disponible()) {
+            return [];
+        }
+        $ids = Filiale::visibleIdsFor($user);
+        if (!empty($filters['filiale_id'])) {
+            $ids = array_values(array_intersect($ids, [(int) $filters['filiale_id']]));
+        }
+        if (!$ids) {
+            return [];
+        }
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $dateExpr = 'COALESCE(date_depart, SUBSTR(created_at, 1, 10))';
+        $st = Database::connection()->prepare("SELECT * FROM expeditions WHERE filiale_id IN ($in) AND $dateExpr >= ? AND $dateExpr <= ?");
+        $st->execute(array_merge($ids, [$filters['date_debut'], $filters['date_fin']]));
+        $cible = (string) ($filters['devise'] ?? 'EUR');
+        $out = [];
+        foreach ($st->fetchAll() as $e) {
+            $res = \App\Models\Expedition::reservations((int) $e['id']);
+            if (!$res) {
+                continue;
+            }
+            $b = \App\Models\Expedition::bilan($e, $res);
+            $sa = \App\Models\Expedition::sousActivite($e);
+            $dv = (string) $e['devise'];
+            $out[$sa] ??= ['nb' => 0, 'dossiers' => [], 'ca_dev' => [], 'marge_dev' => []];
+            $out[$sa]['nb'] += count($res);
+            foreach ($res as $r) {
+                if (!empty($r['dossier_id'])) { $out[$sa]['dossiers'][(int) $r['dossier_id']] = true; }
+            }
+            $out[$sa]['ca_dev'][$dv] = ($out[$sa]['ca_dev'][$dv] ?? 0) + $b['vente'];
+            $out[$sa]['marge_dev'][$dv] = ($out[$sa]['marge_dev'][$dv] ?? 0) + $b['resultat'];
+        }
+        $fil = !empty($filters['filiale_id']) ? (int) $filters['filiale_id'] : null;
+        $res = [];
+        foreach ($out as $sa => $o) {
+            $res[$sa] = [
+                'nb' => $o['nb'], 'dossiers' => count($o['dossiers']),
+                'ca' => self::enDeviseCible($o['ca_dev'], $cible, $user, $fil),
+                'marge' => self::enDeviseCible($o['marge_dev'], $cible, $user, $fil),
+            ];
+        }
+        ksort($res);
+        return $res;
+    }
+
     /** Fusionne plusieurs listes « non convertis » ([devise => ['n'=>, 'total'=>]]) en une seule. */
     public static function fusionnerNonConvertis(array ...$listes): array
     {

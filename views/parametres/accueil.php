@@ -4,6 +4,7 @@ $cartes = [
     ['parametres/entreprise', 'Mon entreprise', "Logo, adresse, conditions et signature qui figurent sur vos devis."],
     ['parametres/calcul', 'Calcul des prix', "Taux de conversion, majoration, TVA, assurance, dédouanement, poids volumétrique et droit du Commercial sur la marge."],
     ['parametres/listes', 'Sous-activités et catégories de fournisseur', "Les listes qui alimentent les formulaires de demande et de fournisseur, et les motifs de perte."],
+    ['parametres/tarifs', 'Tarifs logistique', "La grille unique des tarifs par sous-activité, destination et unité. Une devise saisie, l'autre calculée au taux."],
     ['parametres/ia', "Lectures par l'IA", "Compteur du mois et plafond de lectures, par filiale."],
 ];
 ?>

@@ -145,6 +145,7 @@ class ExpeditionController
         $d['created_by'] = (int) $user['id'];
         $id = Expedition::create($d);
         Expedition::majTarif($id, $d);
+        Expedition::definirSousActivite($id, (string) ($_POST['sous_activite'] ?? ''));
         \App\Models\DepartsPublics::enregistrerExpedition($id, $_POST);
         Expedition::definirTransitaire($id, (int) $d['fournisseur_id']);
         AuditLog::log($filialeId, (int) $user['id'], 'creation', 'expedition', $id, $d['origine'] . ' → ' . $d['destination']);
@@ -210,6 +211,7 @@ class ExpeditionController
         }
         Expedition::modifier((int) $exp['id'], $d);
         Expedition::majTarif((int) $exp['id'], $d);
+        Expedition::definirSousActivite((int) $exp['id'], (string) ($_POST['sous_activite'] ?? ''));
         \App\Models\DepartsPublics::enregistrerExpedition((int) $exp['id'], $_POST);
         if (isset($_POST['fournisseur_id'])) {
             Expedition::definirTransitaire((int) $exp['id'], (int) ($d['fournisseur_id'] ?? 0));
@@ -280,12 +282,27 @@ class ExpeditionController
                 }
             }
         }
+        if ($dossierId === 0 && $clientNom !== '' && empty($_POST['sans_dossier'])) {
+            // Un dossier par client : créé automatiquement pour que l'activité apparaisse dans les dossiers et dans Pilotage.
+            $dossierId = Expedition::dossierPourClient($exp, $clientNom, (int) $user['id'], trim((string) ($_POST['description'] ?? '')));
+            if ($dossierId) {
+                $clientId = (int) (\App\Models\Demande::find((int) (Dossier::find($dossierId)['demande_id'] ?? 0))['client_id'] ?? 0);
+            }
+        }
         if ($dossierId === 0 && $clientNom === '') {
             View::flash('erreur', 'Indiquez un dossier ou le nom du client.');
             header('Location: ' . $retour);
             exit;
         }
         $tarif = isset(Expedition::TARIFICATIONS[$_POST['tarification'] ?? '']) ? $_POST['tarification'] : 'forfait';
+        $tarifPost = max(0, $this->numerique($_POST['tarif_unitaire'] ?? '') ?? 0);
+        if ($tarifPost <= 0 && $tarif !== 'forfait' && \App\Models\TarifLogistique::disponible()) {
+            // Tarif non saisi : on reprend celui de la grille (même sous-activité, destination et unité).
+            $g = \App\Models\TarifLogistique::trouver((int) $exp['filiale_id'], Expedition::sousActivite($exp), (string) $exp['destination'], $tarif);
+            if ($g && $g['devise'] === (in_array($exp['devise'], ['XAF', 'FCFA'], true) ? 'XAF' : $exp['devise'])) {
+                $_POST['tarif_unitaire'] = (string) $g['tarif_vente'];
+            }
+        }
         $d = [
             'dossier_id' => $dossierId, 'client_id' => $clientId, 'client_nom' => mb_substr($clientNom, 0, 150),
             'type_marchandise' => isset(Expedition::MARCHANDISES[$_POST['type_marchandise'] ?? '']) ? $_POST['type_marchandise'] : 'non_alimentaire',

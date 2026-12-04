@@ -1124,6 +1124,14 @@ $router->get('/parametres/listes', function () {
     Auth::requireLogin();
     (new ParametresController())->listes();
 });
+$router->get('/parametres/tarifs', function () {
+    Auth::requireLogin();
+    (new ParametresController())->tarifs();
+});
+$router->post('/parametres/tarifs', function () {
+    Auth::requireLogin();
+    (new ParametresController())->tarifsUpdate();
+});
 $router->get('/parametres/ia', function () {
     Auth::requireLogin();
     (new ParametresController())->ia();

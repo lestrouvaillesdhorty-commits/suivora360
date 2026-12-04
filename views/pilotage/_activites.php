@@ -166,6 +166,45 @@ foreach ($lignes as $r) {
 </div>
 
 <?php
+$parSa = [];
+try {
+    if ($activiteDetail && \App\Models\Dossier::deduireType((string) $activiteDetail) === 'transport_logistique') {
+        $parSa = Pilotage::logistiqueParSousActivite(\App\Core\Auth::user(), $filters);
+    }
+} catch (\Throwable $eSa) { $parSa = []; }
+if ($parSa):
+    $uSa = \App\Core\Auth::user(); $fSa = !empty($filters['filiale_id']) ? (int) $filters['filiale_id'] : null; $dSa = (string) ($filters['devise'] ?? 'EUR');
+    $totCa = array_sum(array_column($parSa, 'ca')); $totMarge = array_sum(array_column($parSa, 'marge')); $totDos = array_sum(array_column($parSa, 'dossiers'));
+    $cellule = function (float $v) use ($uSa, $fSa, $dSa) {
+        [$eq, $dEq] = Pilotage::equivalentAutreDevise($v, $dSa, $uSa, $fSa);
+        return Pilotage::fmt($v, $dSa) . ($eq !== null ? '<div class="hint">≈ ' . Pilotage::fmt($eq, $dEq) . '</div>' : '');
+    };
+    $voitMarges = \App\Core\Permissions::canSeeMarges(\App\Core\Auth::user()['role']);
+?>
+<div class="card">
+  <h2>Chiffre d'affaires par sous-activité</h2>
+  <div class="hint" style="margin-bottom:8px">Réservations des expéditions de la période, regroupées par sous-activité. Montants en <?= View::e($dSa) ?>, équivalent indiqué dessous.</div>
+  <div style="overflow-x:auto"><table style="width:100%;min-width:520px">
+    <thead><tr><th>Sous-activité</th><th>Dossiers</th><th>CA HT</th><?php if ($voitMarges): ?><th>Marge</th><?php endif; ?><th>Part du CA</th></tr></thead>
+    <tbody>
+    <?php foreach ($parSa as $nom => $r): ?>
+      <tr>
+        <td><?= View::e($nom) ?></td>
+        <td><?= (int) $r['dossiers'] ?> <span class="hint">(<?= (int) $r['nb'] ?> réserv.)</span></td>
+        <td><?= $cellule((float) $r['ca']) ?></td>
+        <?php if ($voitMarges): ?><td><?= $cellule((float) $r['marge']) ?></td><?php endif; ?>
+        <td><?= $totCa > 0 ? Pilotage::fmtPct($r['ca'] / $totCa * 100) : '—' ?></td>
+      </tr>
+    <?php endforeach; ?>
+      <tr style="font-weight:500;border-top:1px solid var(--border,#ddd)">
+        <td>Total</td><td><?= (int) $totDos ?></td><td><?= $cellule((float) $totCa) ?></td><?php if ($voitMarges): ?><td><?= $cellule((float) $totMarge) ?></td><?php endif; ?><td>100 %</td>
+      </tr>
+    </tbody>
+  </table></div>
+</div>
+<?php endif; ?>
+
+<?php
 $ficheExp = null;
 try {
     if ($activiteDetail && \App\Models\Dossier::deduireType((string) $activiteDetail) === 'transport_logistique' && class_exists(\App\Models\Expedition::class) && \App\Models\Expedition::disponible()) {
@@ -173,7 +212,14 @@ try {
     }
 } catch (\Throwable $eFx) { $ficheExp = null; }
 if ($ficheExp):
-    $parDev = function (array $m) { $o = []; foreach ($m as $dv => $v) { $o[] = number_format((float) $v, 0, ',', ' ') . ' ' . View::e($dv); } return $o ? implode(' + ', $o) : '—'; };
+    $uPil = \App\Core\Auth::user(); $fPil = !empty($filters['filiale_id']) ? (int) $filters['filiale_id'] : null; $dPil = (string) ($filters['devise'] ?? 'EUR');
+    // Une seule devise (celle du reporting) ; l'équivalent dans l'autre devise est affiché en dessous, au taux de la filiale.
+    $parDev = function (array $m, int $div = 1) use ($uPil, $fPil, $dPil) {
+        if (!$m) { return '—'; }
+        $v = Pilotage::enDeviseCible($m, $dPil, $uPil, $fPil) / max(1, $div);
+        [$eq, $dEq] = Pilotage::equivalentAutreDevise($v, $dPil, $uPil, $fPil);
+        return Pilotage::fmt($v, $dPil) . ($eq !== null ? '<div class="hint" style="font-weight:400;font-size:12px">≈ ' . Pilotage::fmt($eq, $dEq) . '</div>' : '');
+    };
     $voitM = \App\Core\Permissions::canSeeMarges(\App\Core\Auth::user()['role']);
 ?>
 <div class="card">
@@ -188,11 +234,11 @@ if ($ficheExp):
     <div><div class="hint">Expéditions en retard</div><strong style="font-size:1.4em"><?= (int) $ficheExp['retard'] ?></strong></div>
     <?php if ($voitM): ?>
     <div><div class="hint">Résultat des expéditions</div><strong style="font-size:1.2em"><?= $parDev($ficheExp['marge']) ?></strong></div>
-    <div><div class="hint">Marge par expédition</div><strong style="font-size:1.2em"><?= $parDev($ficheExp['marge_moy']) ?></strong></div>
+    <div><div class="hint">Marge par expédition</div><strong style="font-size:1.2em"><?= $parDev($ficheExp['marge'], (int) $ficheExp['nb']) ?></strong></div>
     <div><div class="hint">Coût de la place libre</div><strong style="font-size:1.2em"><?= $parDev($ficheExp['libre']) ?></strong></div>
     <?php endif; ?>
   </div>
-  <div class="hint" style="margin-top:10px">Chaque devise est comptée à part. <a href="/index.php?r=expeditions&statut=toutes">Voir les expéditions</a></div>
+  <div class="hint" style="margin-top:10px">Montants en <?= View::e($dPil ?? 'EUR') ?>, convertis au taux de vos paramètres (l'équivalent est indiqué dessous). <a href="/index.php?r=expeditions&statut=toutes">Voir les expéditions</a></div>
   <?php endif; ?>
 </div>
 <?php endif; ?>

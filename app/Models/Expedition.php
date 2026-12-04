@@ -403,6 +403,57 @@ class Expedition
         }, 2);
     }
 
+    /** Sous-activité logistique de l'expédition (colonne ajoutée par migrate_v85.php), ou chaîne vide. */
+    public static function sousActivite(array $exp): string
+    {
+        $v = trim((string) ($exp['sous_activite'] ?? ''));
+        if ($v !== '') {
+            return $v;
+        }
+        return ($exp['mode'] ?? '') === 'aerien' ? 'Fret aérien' : 'Groupage maritime';
+    }
+
+    public static function definirSousActivite(int $id, string $nom): void
+    {
+        try {
+            Database::connection()->prepare('UPDATE expeditions SET sous_activite = ? WHERE id = ?')->execute([mb_substr(trim($nom), 0, 120) ?: null, $id]);
+        } catch (\Throwable $e) { /* avant migrate_v85.php */ }
+    }
+
+    /**
+     * Un dossier par client : crée (ou retrouve) le client, la demande qualifiée et le dossier de transport
+     * rattachés à une réservation saisie sans dossier. Retourne l'id du dossier, ou 0 si impossible.
+     */
+    public static function dossierPourClient(array $exp, string $clientNom, int $userId, string $description = ''): int
+    {
+        try {
+            $pdo = Database::connection();
+            $fid = (int) $exp['filiale_id'];
+            $st = $pdo->prepare('SELECT id FROM clients WHERE filiale_id = ? AND LOWER(nom) = LOWER(?) ORDER BY id LIMIT 1');
+            $st->execute([$fid, $clientNom]);
+            $clientId = (int) $st->fetchColumn();
+            if (!$clientId) {
+                $clientId = Client::create(['filiale_id' => $fid, 'nom' => $clientNom]);
+            }
+            $sa = self::sousActivite($exp);
+            $objet = 'Expédition ' . $exp['reference'] . ' : ' . ($description !== '' ? $description : $clientNom);
+            $demandeId = Demande::create([
+                'filiale_id' => $fid, 'objet' => mb_substr($objet, 0, 190), 'message' => '', 'canal' => 'Expédition',
+                'expediteur_nom' => $clientNom, 'expediteur_entreprise' => $clientNom, 'recue_le' => date('Y-m-d'),
+                'activite' => 'Transport et logistique', 'responsable_id' => $userId ?: null, 'priorite' => 'normale',
+                'echeance' => $exp['date_depart'] ?: null, 'date_souhaitee_client' => null, 'notes_internes' => '', 'client_id' => $clientId,
+            ]);
+            try { $pdo->prepare('UPDATE demandes SET sous_activite = ? WHERE id = ?')->execute([$sa, $demandeId]); } catch (\Throwable $e) { }
+            Demande::markQualifiee($demandeId);
+            return Dossier::createFromDemande($demandeId, [
+                'filiale_id' => $fid, 'objet' => mb_substr($objet, 0, 190), 'responsable_id' => $userId ?: null, 'priorite' => 'normale',
+                'echeance' => $exp['date_depart'] ?: null, 'notes' => '', 'type_dossier' => 'transport_logistique',
+            ]);
+        } catch (\Throwable $e) {
+            return 0;
+        }
+    }
+
     public static function ajouterReservation(array $exp, array $d): int
     {
         try { \App\Models\DepartsPublics::viderTout(); } catch (\Throwable $eC) { }

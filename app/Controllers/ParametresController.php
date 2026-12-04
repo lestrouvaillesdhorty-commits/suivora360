@@ -101,6 +101,56 @@ class ParametresController
         exit;
     }
 
+    /** Grille unique des tarifs logistique (une devise saisie, l'autre calculée au taux). */
+    public function tarifs(): void
+    {
+        Auth::requireParametres();
+        $user = Auth::user();
+        $filiales = Filiale::visibleFor($user);
+        $filialeId = (int) ($_GET['filiale_id'] ?? ($filiales[0]['id'] ?? 0));
+        if (!$filialeId || !Filiale::userCanAccess($user, $filialeId)) {
+            $filialeId = (int) ($filiales[0]['id'] ?? 0);
+        }
+        $sa = \App\Models\SousActivite::nomsActifs($filialeId);
+        View::render('parametres/tarifs', [
+            'filiales' => $filiales,
+            'filialeId' => $filialeId,
+            'disponible' => \App\Models\TarifLogistique::disponible(),
+            'tarifs' => \App\Models\TarifLogistique::lignes($filialeId),
+            'sousActivites' => $sa['Transport et logistique'] ?? [],
+            'taux' => (float) (Parametres::forFiliale($filialeId)['taux_eur_fcfa'] ?? 655.957),
+        ]);
+    }
+
+    public function tarifsUpdate(): void
+    {
+        Auth::requireParametres();
+        $user = Auth::user();
+        $filialeId = (int) ($_POST['filiale_id'] ?? 0);
+        $retour = '/index.php?r=parametres/tarifs&filiale_id=' . $filialeId;
+        if (!Auth::verifyCsrf($_POST['csrf_token'] ?? null)) {
+            View::flash('erreur', 'Session expirée, merci de réessayer.');
+            header('Location: ' . $retour);
+            exit;
+        }
+        if (!$filialeId || !Filiale::userCanAccess($user, $filialeId)) {
+            View::flash('erreur', "Vous n'avez pas accès à cette filiale.");
+            header('Location: /index.php?r=parametres/tarifs');
+            exit;
+        }
+        if (($_POST['action'] ?? '') === 'supprimer') {
+            \App\Models\TarifLogistique::supprimer($filialeId, (int) ($_POST['id'] ?? 0));
+            View::flash('succes', 'Tarif retiré.');
+        } else {
+            $num = fn($v) => ($v === null || trim((string) $v) === '') ? null : (float) str_replace(',', '.', (string) $v);
+            $vente = $num($_POST['tarif_vente'] ?? null);
+            $ok = $vente !== null && \App\Models\TarifLogistique::ajouter($filialeId, (string) ($_POST['sous_activite'] ?? ''), (string) ($_POST['destination'] ?? ''), (string) ($_POST['unite'] ?? ''), (string) ($_POST['devise'] ?? ''), $vente, $num($_POST['cout_achat'] ?? null));
+            View::flash($ok ? 'succes' : 'erreur', $ok ? 'Tarif ajouté.' : 'Choisissez une sous-activité, une unité et indiquez le tarif vendu.');
+        }
+        header('Location: ' . $retour);
+        exit;
+    }
+
     /** Page « Sous-activités et catégories » : listes configurables par filiale. */
     public function listes(): void
     {
