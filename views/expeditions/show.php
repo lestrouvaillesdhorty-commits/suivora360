@@ -51,7 +51,8 @@ $tarifMode = Expedition::modeAchat($exp) === 'tarif';
   <?php if (!$reservations): ?>
     <div class="empty-state">Aucune réservation pour le moment.</div>
   <?php else: ?>
-  <table class="table responsive-cards">
+  <style>@media (min-width:901px){.tbl-resa th,.tbl-resa td{white-space:nowrap;padding-left:10px;padding-right:10px}.tbl-resa td:first-child{white-space:normal;min-width:230px;max-width:340px}.tbl-resa td:last-child>div{flex-wrap:nowrap!important}}</style>
+  <table class="table responsive-cards tbl-resa">
     <thead><tr><th>Client / dossier</th><th>Marchandise</th><th>Volume</th><th>Poids</th><th>Colis / pal.</th><th>Prix vendu</th><?php if ($voitMarges): ?><th>Coût imputé</th><th>Marge</th><?php endif; ?><th></th></tr></thead>
     <tbody>
     <?php foreach ($reservations as $r): $l = $bilan['lignes'][(int) $r['id']] ?? ['cout' => 0, 'marge' => 0]; ?>
