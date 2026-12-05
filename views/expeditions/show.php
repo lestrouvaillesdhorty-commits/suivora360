@@ -4,6 +4,15 @@ use App\Models\Expedition;
 /** Fiche expédition. Variables : $exp, $reservations, $bilan, $dossiers, $voitMarges, $peutEcrire, $csrfToken. */
 $fmt = fn($n, $d = 0) => number_format((float) $n, $d, ',', ' ');
 $dev = View::e($exp['devise']);
+// Une devise principale (celle du départ) ; l'équivalent dans l'autre est indiqué dessous, au taux des paramètres.
+$tauxEq = 0.0; try { $tauxEq = (float) (\App\Models\Parametres::forFiliale((int) $exp['filiale_id'])['taux_eur_fcfa'] ?? 0); } catch (\Throwable $eT) { }
+$enFcfa = in_array($exp['devise'], ['XAF', 'XOF', 'FCFA'], true);
+$eq = function ($v, bool $petit = false) use ($tauxEq, $enFcfa, $fmt) {
+    if ($tauxEq <= 0 || !($enFcfa || $GLOBALS['__devExp'] === 'EUR')) { return ''; }
+    $txt = $enFcfa ? '≈ ' . $fmt((float) $v / $tauxEq, 2) . ' €' : '≈ ' . $fmt((float) $v * $tauxEq) . ' FCFA';
+    return '<div class="hint"' . ($petit ? ' style="font-size:12px;font-weight:400"' : '') . '>' . $txt . '</div>';
+};
+$GLOBALS['__devExp'] = $exp['devise'];
 $base = '/index.php?r=expeditions/' . (int) $exp['id'];
 $ouverte = $exp['statut'] === 'ouverte';
 $complet = $exp['type'] === 'conteneur_complet';
@@ -37,11 +46,11 @@ $tarifMode = Expedition::modeAchat($exp) === 'tarif';
   <?php else: ?>
   <div class="card"><div class="label">Remplissage</div><strong style="font-size:1.4em"><?= $bilan['remplissage'] !== null ? (int) $bilan['remplissage'] . ' %' : '—' ?></strong><div class="hint"><?= $fmt($bilan['volume'], 2) ?> m³ · <?= $fmt($bilan['poids']) ?> kg</div></div>
   <?php endif; ?>
-  <div class="card"><div class="label">Vendu</div><strong style="font-size:1.4em"><?= $fmt($bilan['vente']) ?> <?= $dev ?></strong><div class="hint"><?= (int) $bilan['nb'] ?> réservation(s)</div></div>
+  <div class="card"><div class="label">Vendu</div><strong style="font-size:1.4em"><?= $fmt($bilan['vente']) ?> <?= $dev ?></strong><?= $eq($bilan['vente']) ?><div class="hint"><?= (int) $bilan['nb'] ?> réservation(s)</div></div>
   <?php if ($voitMarges): ?>
-  <div class="card"><div class="label">Coût d'achat<?= $tarifMode ? ' (selon le tarif)' : '' ?></div><strong style="font-size:1.4em"><?= $fmt($bilan['cout'] ?? $exp['cout_achat']) ?> <?= $dev ?></strong></div>
+  <div class="card"><div class="label">Coût d'achat<?= $tarifMode ? ' (selon le tarif)' : '' ?></div><strong style="font-size:1.4em"><?= $fmt($bilan['cout'] ?? $exp['cout_achat']) ?> <?= $dev ?></strong><?= $eq($bilan['cout'] ?? $exp['cout_achat']) ?></div>
   <?php if (!$tarifMode): ?><div class="card"><div class="label">Capacité non vendue</div><strong style="font-size:1.4em"><?= $fmt($bilan['libre']) ?> <?= $dev ?></strong><div class="hint">achetée, non utilisée : perte</div></div><?php endif; ?>
-  <div class="card"><div class="label">Résultat</div><strong style="font-size:1.4em;color:<?= $bilan['resultat'] < 0 ? '#b3261e' : '#1e7a3c' ?>"><?= $fmt($bilan['resultat']) ?> <?= $dev ?></strong></div>
+  <div class="card"><div class="label">Résultat</div><strong style="font-size:1.4em;color:<?= $bilan['resultat'] < 0 ? '#b3261e' : '#1e7a3c' ?>"><?= $fmt($bilan['resultat']) ?> <?= $dev ?></strong><?= $eq($bilan['resultat']) ?></div>
   <?php endif; ?>
 </div>
 <?php if ($bilan['surcharge']): ?><div class="alert alert-erreur">La capacité de l'expédition est dépassée.</div><?php endif; ?>
@@ -51,7 +60,7 @@ $tarifMode = Expedition::modeAchat($exp) === 'tarif';
   <?php if (!$reservations): ?>
     <div class="empty-state">Aucune réservation pour le moment.</div>
   <?php else: ?>
-  <style>@media (min-width:901px){.tbl-resa th,.tbl-resa td{white-space:nowrap;padding-left:10px;padding-right:10px}.tbl-resa td:first-child{white-space:normal;min-width:230px;max-width:340px}.tbl-resa td:last-child>div{flex-wrap:nowrap!important}}</style>
+  <style>@media (min-width:901px){.tbl-resa th,.tbl-resa td{white-space:nowrap;padding-left:8px;padding-right:8px}.tbl-resa td:first-child{white-space:normal;min-width:190px;max-width:260px}.tbl-resa td:last-child>div{flex-wrap:nowrap!important}}</style>
   <table class="table responsive-cards tbl-resa">
     <thead><tr><th>Client / dossier</th><th>Marchandise</th><th>Volume</th><th>Poids</th><th>Colis / pal.</th><th>Prix vendu</th><?php if ($voitMarges): ?><th>Coût imputé</th><th>Marge</th><?php endif; ?><th></th></tr></thead>
     <tbody>
@@ -72,10 +81,10 @@ $tarifMode = Expedition::modeAchat($exp) === 'tarif';
         <td data-label="Volume"><?= $r['volume'] !== null ? $fmt($r['volume'], 2) . ' m³' : '—' ?></td>
         <td data-label="Poids"><?= $r['poids'] !== null ? $fmt($r['poids']) . ' kg' : '—' ?><?php if ($r['poids'] !== null && Expedition::v60()): ?><div class="hint"><?= !empty($r['poids_confirme']) ? 'confirmé' : 'estimé' ?></div><?php endif; ?></td>
         <td data-label="Colis / pal."><?= (int) $r['colis'] ?> / <?= (int) $r['palettes'] ?></td>
-        <td data-label="Prix vendu"><?= $fmt($r['prix_vente']) ?> <?= $dev ?><div class="hint"><?= View::e(Expedition::TARIFICATIONS[$r['tarification']] ?? '') ?><?= !empty($r['supplement_vente']) && (float) $r['supplement_vente'] > 0 ? ' · dont supplément ' . $fmt($r['supplement_vente']) : '' ?></div></td>
+        <td data-label="Prix vendu"><?= $fmt($r['prix_vente']) ?> <?= $dev ?><?= $eq($r['prix_vente'], true) ?><div class="hint"><?= View::e(Expedition::TARIFICATIONS[$r['tarification']] ?? '') ?><?= !empty($r['supplement_vente']) && (float) $r['supplement_vente'] > 0 ? ' · dont supplément ' . $fmt($r['supplement_vente']) : '' ?></div></td>
         <?php if ($voitMarges): ?>
-        <td data-label="Coût imputé"><?= $fmt($l['cout']) ?><?php if (!empty($r['supplement_cout']) && (float) $r['supplement_cout'] > 0): ?><div class="hint">dont supplément <?= $fmt($r['supplement_cout']) ?><?= !empty($r['supplement_motif']) ? ' (' . View::e($r['supplement_motif']) . ')' : '' ?></div><?php endif; ?></td>
-        <td data-label="Marge" style="color:<?= $l['marge'] < 0 ? '#b3261e' : 'inherit' ?>"><?= $fmt($l['marge']) ?></td>
+        <td data-label="Coût imputé"><?= $fmt($l['cout']) ?><?= $eq($l['cout'], true) ?><?php if (!empty($r['supplement_cout']) && (float) $r['supplement_cout'] > 0): ?><div class="hint">dont supplément <?= $fmt($r['supplement_cout']) ?><?= !empty($r['supplement_motif']) ? ' (' . View::e($r['supplement_motif']) . ')' : '' ?></div><?php endif; ?></td>
+        <td data-label="Marge" style="color:<?= $l['marge'] < 0 ? '#b3261e' : 'inherit' ?>"><?= $fmt($l['marge']) ?><?= $eq($l['marge'], true) ?></td>
         <?php endif; ?>
         <td><?php if ($peutEcrire): ?><div style="display:flex;gap:6px;align-items:flex-start;flex-wrap:wrap">
           <a class="btn btn-sm btn-secondary" href="<?= $base ?>&modifier=<?= (int) $r['id'] ?>#modifier" style="display:inline-block;padding:0 12px;height:36px;min-height:36px;line-height:36px;font-size:13px;box-sizing:border-box">Modifier</a>
