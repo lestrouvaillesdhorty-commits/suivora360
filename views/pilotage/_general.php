@@ -64,6 +64,22 @@ function pdFiltreUrl(string $cle, $valeur, array $filters): string {
   </div>
 </div>
 
+<?php if (!empty($vg['logistique'])): $lg = $vg['logistique']; $voitMg = \App\Core\Permissions::canSeeMarges(\App\Core\Auth::user()['role']); ?>
+<div class="card" style="margin-bottom:16px">
+  <h2 style="display:flex;align-items:center;gap:8px"><?= Icon::svg('truck', 'icon', 17) ?> Transport et logistique <span class="info-tip" data-tip="Chiffre d'affaires du transport, présenté à part des commandes de sourcing ci-dessus pour ne pas mélanger les deux métiers. Expéditions de la période + transport facturé à part sur les devis acceptés.">i</span></h2>
+  <div style="overflow-x:auto"><table style="width:100%;min-width:420px">
+    <thead><tr><th></th><th class="num">CA HT</th><?php if ($voitMg): ?><th class="num">Marge</th><?php endif; ?></tr></thead>
+    <tbody>
+      <tr><td>Transport des dossiers d'achat <span class="hint">(<?= (int) $lg['transport_achat']['nb'] ?>)</span></td><td class="num"><?= Pilotage::fmt($lg['transport_achat']['ca'], $filters['devise']) ?></td><?php if ($voitMg): ?><td class="num"><?= Pilotage::fmt($lg['transport_achat']['marge'], $filters['devise']) ?></td><?php endif; ?></tr>
+      <tr><td>Expéditions et réservations <span class="hint">(<?= (int) $lg['expeditions']['nb'] ?>)</span></td><td class="num"><?= Pilotage::fmt($lg['expeditions']['ca'], $filters['devise']) ?></td><?php if ($voitMg): ?><td class="num"><?= Pilotage::fmt($lg['expeditions']['marge'], $filters['devise']) ?></td><?php endif; ?></tr>
+      <tr style="font-weight:600;border-top:1px solid var(--border,#ddd)"><td>Total transport et logistique</td><td class="num"><?= Pilotage::fmt($lg['ca'], $filters['devise']) ?></td><?php if ($voitMg): ?><td class="num"><?= Pilotage::fmt($lg['marge'], $filters['devise']) ?></td><?php endif; ?></tr>
+    </tbody>
+  </table></div>
+  <?php if (!empty($lg['a_encaisser'])): ?><div class="hint" style="margin-top:8px;font-size:13px">Reste à encaisser (toutes dates) : <?= View::e(implode(' · ', array_map(fn($d, $v) => number_format($v, 2, ',', ' ') . ' ' . $d, array_keys($lg['a_encaisser']), $lg['a_encaisser']))) ?></div><?php endif; ?>
+  <div class="kpi-note">Les « Montant HT des commandes » ci-dessus ne contiennent que le sourcing : le transport n'y est pas compté.</div>
+</div>
+<?php endif; ?>
+
 <?php if (!empty($vg['recommandations'])): ?>
 <div class="card alert-card">
   <h2 style="display:flex;align-items:center;gap:8px;color:#b91c1c"><?= Icon::svg('target', 'icon', 17) ?> Points d'attention — rentabilité</h2>

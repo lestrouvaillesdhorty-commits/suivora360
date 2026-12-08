@@ -632,6 +632,38 @@ class Pilotage
     }
 
     /**
+     * Résumé logistique pour les indicateurs du haut : transport facturé à part (dossiers d'achat)
+     * séparé des expéditions (groupage, fret…), + reste à encaisser. Null si aucun chiffre.
+     * Non filtré par activité/client/responsable (ces filtres ne s'appliquent pas aux expéditions).
+     */
+    public static function logistiqueResume(array $user, array $filters): ?array
+    {
+        if (!empty($filters['activite']) || !empty($filters['client_id']) || !empty($filters['responsable_id'])) {
+            return null;
+        }
+        try {
+            $par = self::logistiqueParSousActivite($user, $filters);
+        } catch (\Throwable $e) {
+            return null;
+        }
+        if (!$par) {
+            return null;
+        }
+        $r = ['transport_achat' => ['ca' => 0.0, 'marge' => 0.0, 'nb' => 0], 'expeditions' => ['ca' => 0.0, 'marge' => 0.0, 'nb' => 0]];
+        foreach ($par as $nom => $l) {
+            $k = $nom === 'Transport des dossiers d\'achat' ? 'transport_achat' : 'expeditions';
+            $r[$k]['ca'] += (float) $l['ca'];
+            $r[$k]['marge'] += (float) $l['marge'];
+            $r[$k]['nb'] += (int) $l['nb'];
+        }
+        $r['ca'] = $r['transport_achat']['ca'] + $r['expeditions']['ca'];
+        $r['marge'] = $r['transport_achat']['marge'] + $r['expeditions']['marge'];
+        $enc = self::transportEncaissement($user, $filters);
+        $r['a_encaisser'] = $enc['a_encaisser'];
+        return $r;
+    }
+
+    /**
      * Encaissement des expéditions (réservations des dossiers de logistique, et transport des dossiers d'achat) :
      * [devise => montant] à encaisser (toutes dates) et [devise => montant] encaissé sur la période.
      */
@@ -833,6 +865,7 @@ class Pilotage
             'transformation' => $transformation,
             'transformation_tendance' => $transformationTendance,
             'valeur_dossiers_actifs' => $valeurActive,
+            'logistique' => self::logistiqueResume($user, $filters),
             'evolution_mensuelle' => self::evolutionMensuelle($user, $filters, 6),
             'repartition_activite' => self::repartitionParActivite($lignesCommandes, $filters['devise'], $filialeIds),
             'cotations_statuts' => $statutsCot,
