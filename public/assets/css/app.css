@@ -175,7 +175,7 @@ textarea { resize: vertical; }
    touche 7 écrans au total (Dashboard, Commandes, Consultations, Cotations,
    Dossiers, Demandes). Règle désormais placée après la règle de base qu'elle
    doit surcharger, pour qu'elle s'applique réellement. */
-@media (max-width: 900px) { .detail-grid { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .detail-grid { grid-template-columns: minmax(0,1fr); } }
 .info-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #f1f2f5; font-size: 14px; }
 .info-row:last-child { border-bottom: none; }
 .info-row .label { color: #666; }
@@ -1602,3 +1602,15 @@ details[open] > .ex-sum .ex-chev { transform:rotate(180deg) }
 .sc-choix { display:inline-flex; align-items:center; gap:8px; border:1px solid #CBD5DC; border-radius:10px; padding:9px 14px; font-size:14px; cursor:pointer; background:#fff }
 .sc-choix:has(input:checked) { border-color:#0B7C8A; background:#E6F4F6; color:#0B5F6B }
 .sc-photo { background:#EEF1F4; border-radius:8px; padding:5px 10px; color:#44525F; text-decoration:none }
+
+/* Impression / « Enregistrer en PDF » d'une page de l'application : on retire le menu, la barre du haut et les boutons. */
+@media print {
+  .sidebar, .topbar, .tabbar, .btn, button, form select, .ac-seg, .ac-chips, .toast, #sidebarOpen { display: none !important; }
+  .app-shell { display: block !important; }
+  .main { margin: 0 !important; padding: 0 !important; width: 100% !important; }
+  body { background: #fff !important; }
+  .card, .kpi, .table tr { break-inside: avoid; box-shadow: none !important; }
+  .detail-grid { grid-template-columns: minmax(0,1fr) !important; }
+  .alert { display: none !important; }
+  a { color: inherit !important; text-decoration: none !important; }
+}
