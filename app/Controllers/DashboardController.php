@@ -349,7 +349,7 @@ class DashboardController
                 'echeance_synthetique' => empty($co['validite_devis']),
                 'action' => 'Relancer le client pour le devis ' . ($co['reference'] ?? ''),
                 'bouton' => 'Relancer',
-                'lien' => "/index.php?r=cotations/{$co['id']}",
+                'lien' => "/index.php?r=cotations/{$co['id']}/envoyer&relance=1",
                 'responsable_id' => $co['responsable_id'] ?? null,
             ];
         }

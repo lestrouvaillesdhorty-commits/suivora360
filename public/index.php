@@ -919,6 +919,10 @@ $router->get('/cotations/{id}/envoyer', function ($params) {
     Auth::requireLogin();
     (new CotationController())->envoyer($params);
 });
+$router->post('/cotations/{id}/relancee', function ($params) {
+    Auth::requireLogin();
+    (new CotationController())->marquerRelancee($params);
+});
 $router->post('/cotations/{id}/envoyee', function ($params) {
     Auth::requireLogin();
     (new CotationController())->marquerEnvoyee($params);

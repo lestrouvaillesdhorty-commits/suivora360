@@ -1,6 +1,6 @@
 <?php use App\Core\View; ?>
 <a href="/index.php?r=cotations/<?= (int) $cotation['id'] ?>" style="font-size:13px;color:#666">&larr; Retour à la cotation <?= View::e($cotation['reference']) ?></a>
-<h1 style="margin-top:8px">Envoyer le devis — vérifier et envoyer</h1>
+<h1 style="margin-top:8px"><?= !empty($modeRelance) ? 'Relancer le client — devis sans réponse' : 'Envoyer le devis — vérifier et envoyer' ?></h1>
 <div class="subtitle">Client : <?= View::e($cotation['client_nom']) ?></div>
 
 <div class="card" style="max-width:760px">
@@ -34,7 +34,14 @@
   </div>
   <div style="font-size:12px;color:#888;margin-top:8px">Votre messagerie ou WhatsApp s'ouvre avec le message prêt : vous relisez et envoyez vous-même. Pour joindre le devis : « Partager le PDF » (téléphone) ou « Télécharger le PDF » puis ajout manuel. Ensuite, confirmez l'envoi ci-dessous.</div>
 
-  <?php if (in_array($cotation['statut'], ['brouillon', 'envoyee'], true) && \App\Core\Auth::canGererCotations()): ?>
+  <?php if (!empty($modeRelance) && \App\Core\Auth::canGererCotations()): ?>
+  <form method="post" action="/index.php?r=cotations/<?= (int) $cotation['id'] ?>/relancee" style="margin-top:18px;padding-top:14px;border-top:1px solid #eef0f4">
+    <input type="hidden" name="csrf_token" value="<?= View::e($csrfToken) ?>">
+    <input type="hidden" name="canal" id="canalEnvoi" value="">
+    <button type="submit" class="btn">J'ai relancé le client — noter la relance</button>
+    <div style="font-size:12px;color:#888;margin-top:6px">Le rappel automatique repart pour 7 jours.</div>
+  </form>
+  <?php elseif (in_array($cotation['statut'], ['brouillon', 'envoyee'], true) && \App\Core\Auth::canGererCotations()): ?>
   <form method="post" action="/index.php?r=cotations/<?= (int) $cotation['id'] ?>/envoyee" style="margin-top:18px;padding-top:14px;border-top:1px solid #eef0f4">
     <input type="hidden" name="csrf_token" value="<?= View::e($csrfToken) ?>">
     <input type="hidden" name="canal" id="canalEnvoi" value="">

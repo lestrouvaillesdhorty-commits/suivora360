@@ -380,8 +380,11 @@ class CotationController
         $saluts = ['fr' => 'Bonjour', 'en' => 'Hello'];
         $nomClient = trim((string) ($client['nom'] ?? ''));
         $variantes = [];
+        $modeRelance = !empty($_GET['relance']) && $cotation['statut'] === 'envoyee';
         foreach (['fr', 'en'] as $lg) {
-            $variantes[$lg] = \App\Services\MessageDevis::construire($cotation, $items, $emetteur['nom'], $lg, $saluts[$lg], (string) ($user['nom'] ?? ''));
+            $variantes[$lg] = $modeRelance
+                ? \App\Services\MessageRelanceDevis::construire($cotation, $emetteur['nom'], $lg, $saluts[$lg], (string) ($user['nom'] ?? ''))
+                : \App\Services\MessageDevis::construire($cotation, $items, $emetteur['nom'], $lg, $saluts[$lg], (string) ($user['nom'] ?? ''));
         }
         $domaineUser = strtolower(substr(strrchr((string) ($user['email'] ?? ''), '@') ?: '', 1));
         $messagerie = 'mailto';
@@ -395,7 +398,29 @@ class CotationController
             'emailClient' => trim((string) ($client['email'] ?? '')),
             'telephoneClient' => preg_replace('/[^0-9]/', '', (string) ($client['telephone'] ?? '')),
             'nomFichier' => \App\Services\DevisPdf::nomFichier($cotation),
+            'modeRelance' => $modeRelance,
         ]);
+    }
+
+    /** « J'ai relancé le client » : note la relance dans l'historique et repart pour 7 jours de délai avant le prochain rappel. */
+    public function marquerRelancee(array $params): void
+    {
+        if (!Auth::canGererCotations()) {
+            http_response_code(403);
+            View::render('errors/403');
+            return;
+        }
+        $cotation = $this->cotationAccessible($params);
+        if (!$cotation) {
+            return;
+        }
+        if (Auth::verifyCsrf($_POST['csrf_token'] ?? null) && $cotation['statut'] === 'envoyee') {
+            \App\Core\Database::connection()->prepare('UPDATE cotations SET updated_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s'), (int) $cotation['id']]);
+            AuditLog::log((int) $cotation['filiale_id'], (int) Auth::user()['id'], 'relance_cotation', 'cotation', (int) $cotation['id'], (string) ($_POST['canal'] ?? ''));
+            View::flash('succes', 'Relance du devis ' . $cotation['reference'] . ' notée. Prochain rappel dans 7 jours.');
+        }
+        header('Location: /index.php?r=cotations/' . (int) $cotation['id']);
+        exit;
     }
 
     public function marquerEnvoyee(array $params): void
