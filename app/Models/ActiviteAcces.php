@@ -31,7 +31,7 @@ class ActiviteAcces
 
     private static function exempte(?array $user): bool
     {
-        return !$user || !AccesModules::disponible() || !empty($user['is_super_admin']) || in_array($user['role'], self::TOUT, true);
+        return !$user || !AccesModules::disponible() || !empty($user['is_super_admin']) || in_array($user['role'], self::TOUT, true) || !empty($user['voit_tout']);
     }
 
     /** Niveaux effectifs d'une personne : [nom d'activité => niveau]. Vide = aucune restriction. */

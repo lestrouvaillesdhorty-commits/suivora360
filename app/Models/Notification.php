@@ -106,7 +106,7 @@ class Notification
             if ((int) ($u['actif'] ?? 1) !== 1 || !in_array($u['role'], $roles, true) || in_array((int) $u['id'], $exclureIds, true)) {
                 continue;
             }
-            if (\App\Core\Permissions::seesAllFiliales($u['role']) || in_array($filialeId, Utilisateur::filialeIds((int) $u['id']), true)) {
+            if (\App\Core\Permissions::voitToutPour($u) || in_array($filialeId, Utilisateur::filialeIds((int) $u['id']), true)) {
                 $res[] = $u;
             }
         }

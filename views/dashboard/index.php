@@ -36,6 +36,9 @@ $prioTypeStyle = [
     'cotation' => ['bg' => '#FFE3DA', 'fg' => '#8F3217', 'icon' => 'tag'],
     'commande' => ['bg' => '#DFF3E8', 'fg' => '#14633C', 'icon' => 'shopping-cart'],
     'colis' => ['bg' => '#FFF0D6', 'fg' => '#8A5A00', 'icon' => 'package'],
+    'dossier' => ['bg' => '#DDF1F3', 'fg' => '#0B7C8A', 'icon' => 'folder'],
+    'consultation' => ['bg' => '#EDE7FA', 'fg' => '#4B2E9A', 'icon' => 'clock'],
+    'encaissement' => ['bg' => '#FFF0D6', 'fg' => '#8A5A00', 'icon' => 'dollar-sign'],
 ];
 $prioTabLabels = ['retard' => 'En retard', 'aujourd_hui' => "Aujourd'hui", 'a_venir' => 'À venir'];
 $prioEmptyMessages = [
@@ -206,7 +209,7 @@ $graviteBorder = ['haute' => '#C8402A', 'moyenne' => '#f97316', 'basse' => '#eab
     foreach (['retard', 'aujourd_hui', 'a_venir'] as $cle) {
         foreach ($actionsPrioritaires[$cle] as $it) { $it['_cle'] = $cle; $toutes[] = $it; }
     }
-    $rendreAction = function (array $it) use ($prioTypeStyle) {
+    $rendreAction = function (array $it) use ($prioTypeStyle, $actionsMode) {
         $style = $prioTypeStyle[$it['type']];
         $cle = $it['_cle'];
         $j = (int) round((strtotime($it['echeance']) - strtotime(date('Y-m-d'))) / 86400);
@@ -214,11 +217,11 @@ $graviteBorder = ['haute' => '#C8402A', 'moyenne' => '#f97316', 'basse' => '#eab
         elseif ($cle === 'aujourd_hui') { $txt = "Aujourd'hui"; $cls = 'ac-today'; }
         else { $txt = $j <= 1 ? 'Demain' : 'Dans ' . $j . ' j'; $cls = 'ac-next'; }
         ?>
-        <li class="ac-row">
+        <li class="ac-row" data-type="<?= View::e($it['type']) ?>">
           <span class="prio-type ac-ico" style="background:<?= $style['bg'] ?>;color:<?= $style['fg'] ?>"><?= Icon::svg($style['icon'], 'icon', 20) ?></span>
           <div class="ac-main">
             <div class="ac-title"><?= View::e($it['action']) ?></div>
-            <div class="ac-sub"><?= View::e(trim((string) ($it['reference'] ?? ''))) ?> · <?= View::e($it['titre'] ?: $it['type_label']) ?></div>
+            <div class="ac-sub"><?= View::e(trim((string) ($it['reference'] ?? ''))) ?> · <?= View::e($it['titre'] ?: $it['type_label']) ?><?= ($actionsMode === 'tous' && !empty($it['responsable_nom'])) ? ' · ' . View::e($it['responsable_nom']) : '' ?></div>
           </div>
           <span class="ac-chip <?= $cls ?>"><?= $txt ?></span>
           <a href="<?= View::e($it['lien']) ?>" class="btn btn-sm btn-secondary"><?= View::e($it['bouton'] ?? 'Ouvrir') ?></a>
@@ -227,8 +230,33 @@ $graviteBorder = ['haute' => '#C8402A', 'moyenne' => '#f97316', 'basse' => '#eab
     };
     ?>
     <h2 style="display:flex;justify-content:space-between;align-items:center"><span style="display:flex;align-items:center;gap:8px"><?= Icon::svg('target', 'icon', 17) ?> À faire maintenant <?php if ($actionsEnRetardCount > 0): ?><span class="badge badge-orange"><?= $actionsEnRetardCount ?> en retard</span><?php endif; ?></span></h2>
+    <?php
+    $lienMode = fn (string $m) => '?' . http_build_query(array_merge($_GET, ['actions' => $m])) . '#actions-prioritaires';
+    $typesPresents = [];
+    foreach ($toutes as $it) { $typesPresents[$it['type']] = $it['type_label']; }
+    ?>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 8px">
+      <div class="ac-seg" role="group" aria-label="Affichage des actions">
+        <a href="<?= View::e($lienMode('moi')) ?>" class="<?= $actionsMode === 'moi' ? 'on' : '' ?>">Mes actions</a>
+        <a href="<?= View::e($lienMode('tous')) ?>" class="<?= $actionsMode === 'tous' ? 'on' : '' ?>">Toutes</a>
+      </div>
+      <?php if (count($typesPresents) > 1): ?>
+      <div class="ac-chips" id="ac-chips">
+        <button type="button" class="on" data-f="all">Tout</button>
+        <?php foreach ($typesPresents as $t => $lbl): ?><button type="button" data-f="<?= View::e($t) ?>"><?= View::e($lbl) ?></button><?php endforeach; ?>
+      </div>
+      <?php endif; ?>
+    </div>
+    <style>
+      .ac-seg{display:inline-flex;border:1px solid #cfd8dc;border-radius:8px;overflow:hidden}
+      .ac-seg a{padding:5px 12px;font-size:13px;color:#33424d;text-decoration:none;background:#fff}
+      .ac-seg a.on{background:#0E3A4A;color:#fff}
+      .ac-chips{display:flex;gap:6px;flex-wrap:wrap}
+      .ac-chips button{font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid #cfd8dc;background:#fff;cursor:pointer;color:#33424d}
+      .ac-chips button.on{background:#0E3A4A;color:#fff;border-color:#0E3A4A}
+    </style>
     <?php if (empty($toutes)): ?>
-      <div class="empty-state">Rien à traiter pour le moment — bien joué.</div>
+      <div class="empty-state"><?= $actionsMode === 'moi' ? 'Rien à traiter dans vos dossiers pour le moment — bien joué.' : 'Rien à traiter pour le moment — bien joué.' ?></div>
     <?php else: ?>
       <ul class="ac-list"><?php foreach (array_slice($toutes, 0, 5) as $it) { $rendreAction($it); } ?></ul>
       <?php if (count($toutes) > 5): ?>
@@ -392,7 +420,19 @@ $graviteBorder = ['haute' => '#C8402A', 'moyenne' => '#f97316', 'basse' => '#eab
 <script>
 (function () {
   var t = document.getElementById('ac-toggle'), m = document.getElementById('ac-more');
-  if (!t || !m) { return; }
-  t.addEventListener('click', function () { m.hidden = !m.hidden; t.textContent = m.hidden ? t.dataset.more : t.dataset.less; });
+  if (t && m) {
+    t.addEventListener('click', function () { m.hidden = !m.hidden; t.textContent = m.hidden ? t.dataset.more : t.dataset.less; });
+  }
+  // Filtre par type : on montre toutes les lignes du type choisi (listes dépliées), « Tout » rétablit l'affichage replié.
+  var chips = document.getElementById('ac-chips');
+  if (!chips) { return; }
+  chips.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) { return; }
+    chips.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    var f = b.dataset.f, tout = f === 'all';
+    document.querySelectorAll('#actions-prioritaires .ac-row').forEach(function (r) { r.style.display = (tout || r.dataset.type === f) ? '' : 'none'; });
+    if (m) { m.hidden = tout ? (t ? t.textContent === t.dataset.more : true) : false; }
+    if (t) { t.style.display = tout ? '' : 'none'; }
+  });
 })();
 </script>

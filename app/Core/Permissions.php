@@ -109,6 +109,12 @@ class Permissions
         return in_array($role, self::ROLES_TOUTES_FILIALES, true);
     }
 
+    /** Voit toutes les filiales de l'entreprise : rôle Propriétaire/Admin, ou case « Voit tous les dossiers » cochée pour la personne (migrate_v88). */
+    public static function voitToutPour(array $user): bool
+    {
+        return self::seesAllFiliales((string) ($user['role'] ?? '')) || !empty($user['voit_tout']);
+    }
+
     public static function isAdmin(string $role): bool
     {
         return in_array($role, self::ROLES_ADMIN, true);

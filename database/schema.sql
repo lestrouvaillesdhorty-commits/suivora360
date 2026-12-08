@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS utilisateurs (
     filiale_active_id INT NULL,
     created_at DATETIME NOT NULL,
     derniere_activite VARCHAR(100), -- migrate_v35.php : dernière activité du tableau de bord
+    voit_tout TINYINT(1) NOT NULL DEFAULT 0, -- migrate_v88.php : voit toutes les filiales et activités sans être administrateur
     mdp_modifie_le VARCHAR(19) NULL -- migrate_v53.php : sert à fermer les anciennes sessions après un changement de mot de passe
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

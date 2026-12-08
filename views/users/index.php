@@ -82,6 +82,7 @@
         <?php if (Permissions::seesAllFiliales($u['role'])): ?>
           Toutes (automatique)
         <?php else: ?>
+          <?php if (!empty($u['voit_tout'])): ?><div class="badge badge-blue" style="margin-bottom:6px;display:inline-block">Voit tous les dossiers</div><?php endif; ?>
           <?php if (empty($accesParUtilisateur[$u['id']])): ?>
             <!--
               [ajouté 03/10] Avertissement — demande explicite de Marie Laure
@@ -110,6 +111,15 @@
               <?php endforeach; ?>
             </div>
           </form>
+          <?php if (\App\Core\Schema::colonne('utilisateurs', 'voit_tout')): ?>
+          <form method="post" action="/index.php?r=utilisateurs/<?= $u['id'] ?>/voit-tout" style="margin-top:8px">
+            <input type="hidden" name="csrf_token" value="<?= View::e($csrfToken) ?>">
+            <label style="font-size:12px;display:flex;gap:6px;align-items:flex-start">
+              <input type="checkbox" name="voit_tout" value="1" <?= !empty($u['voit_tout']) ? 'checked' : '' ?> onchange="this.form.submit()" style="margin-top:2px">
+              <span><strong>Voit tous les dossiers</strong><br><span style="color:#667">Toutes les filiales et toutes les activités, sans droits d'administration. Les marges et paramètres restent ceux de son rôle.</span></span>
+            </label>
+          </form>
+          <?php endif; ?>
         <?php endif; ?>
       </td>
       <td data-label="Statut">

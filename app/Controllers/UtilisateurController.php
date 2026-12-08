@@ -326,6 +326,34 @@ class UtilisateurController
      *    depuis cet écran. Corrigé en bloquant ce changement précis, même
      *    logique que desactiver().
      */
+    /** Case « Voit tous les dossiers » : toutes les filiales et toutes les activités, sans droits d'administration. */
+    public function voitTout(array $params): void
+    {
+        Auth::requireAdmin();
+        if (!Auth::verifyCsrf($_POST['csrf_token'] ?? null)) {
+            header('Location: /index.php?r=utilisateurs');
+            exit;
+        }
+        $cible = Utilisateur::find((int) $params['id']);
+        $user = Auth::user();
+        if (!$cible || (int) $cible['organisation_id'] !== (int) $user['organisation_id']) {
+            http_response_code(404);
+            View::render('errors/404');
+            return;
+        }
+        if (!\App\Core\Schema::colonne('utilisateurs', 'voit_tout')) {
+            View::flash('erreur', "Cette option n'est pas encore disponible : lancez la mise à jour de l'application.");
+            header('Location: /index.php?r=utilisateurs');
+            exit;
+        }
+        $actif = !empty($_POST['voit_tout']) ? 1 : 0;
+        \App\Core\Database::connection()->prepare('UPDATE utilisateurs SET voit_tout = ? WHERE id = ?')->execute([$actif, (int) $cible['id']]);
+        AuditLog::logAdmin($user, 'changement_visibilite_utilisateur', 'utilisateur', (int) $cible['id'], $cible['nom'] . ' : ' . ($actif ? 'voit tous les dossiers' : 'visibilité limitée à ses filiales'));
+        View::flash('succes', $actif ? $cible['nom'] . ' voit maintenant tous les dossiers.' : 'Visibilité de ' . $cible['nom'] . ' limitée à ses filiales.');
+        header('Location: /index.php?r=utilisateurs');
+        exit;
+    }
+
     public function updateRole(array $params): void
     {
         Auth::requireAdmin();

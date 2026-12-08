@@ -39,7 +39,7 @@ class Filiale
      */
     public static function accessiblesFor(array $user): array
     {
-        if (Permissions::seesAllFiliales($user['role'])) {
+        if (Permissions::voitToutPour($user)) {
             return self::allForOrganisation((int) $user['organisation_id']);
         }
 
@@ -109,7 +109,7 @@ class Filiale
     /** Contrôle d'accès à un enregistrement précis : toutes les filiales accessibles, pas seulement l'active. */
     public static function userCanAccess(array $user, int $filialeId): bool
     {
-        if (Permissions::seesAllFiliales($user['role'])) {
+        if (Permissions::voitToutPour($user)) {
             $filiale = self::find($filialeId);
             return $filiale && (int) $filiale['organisation_id'] === (int) $user['organisation_id'];
         }

@@ -1076,6 +1076,10 @@ $router->post('/utilisateurs/{id}/acces', function ($params) {
     Auth::requireLogin();
     (new UtilisateurController())->updateAcces($params);
 });
+$router->post('/utilisateurs/{id}/voit-tout', function ($params) {
+    Auth::requireLogin();
+    (new UtilisateurController())->voitTout($params);
+});
 $router->post('/utilisateurs/{id}/role', function ($params) {
     Auth::requireLogin();
     (new UtilisateurController())->updateRole($params);

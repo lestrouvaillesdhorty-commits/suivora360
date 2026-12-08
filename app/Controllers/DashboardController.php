@@ -155,7 +155,16 @@ class DashboardController
             $fluxEnCours = [];
         }
 
-        $actionsPrioritaires = $this->construireActionsPrioritaires($user, $filialeIds, $activite ?: null);
+        // Bascule « Mes actions / Toutes » (mémorisée dans un cookie ; « Toutes » par défaut, comme avant).
+        $actionsMode = $_COOKIE['suivora_actions'] ?? 'tous';
+        if (isset($_GET['actions']) && in_array($_GET['actions'], ['moi', 'tous'], true)) {
+            $actionsMode = $_GET['actions'];
+            if (!headers_sent()) {
+                setcookie('suivora_actions', $actionsMode, ['expires' => time() + 31536000, 'path' => '/', 'secure' => !empty($_SERVER['HTTPS']), 'httponly' => true, 'samesite' => 'Lax']);
+            }
+        }
+        $actionsMode = $actionsMode === 'moi' ? 'moi' : 'tous';
+        $actionsPrioritaires = $this->construireActionsPrioritaires($user, $filialeIds, $activite ?: null, $actionsMode === 'moi');
         $actionsEnRetardCount = count($actionsPrioritaires['retard']);
 
         $expeditionsResume = null;
@@ -194,6 +203,7 @@ class DashboardController
             'estTransport' => $estTransport,
             'livrablesARemettre' => $livrablesARemettre,
             'actionsPrioritaires' => $actionsPrioritaires,
+            'actionsMode' => $actionsMode,
             'actionsEnRetardCount' => $actionsEnRetardCount,
             'suivi' => [
                 'demandes' => Demande::enCoursCount($user, $filialeIds, $activite ?: null),
@@ -234,7 +244,7 @@ class DashboardController
      *   C'est une approximation (indiquée comme telle à Marie Laure),
      *   pas une vraie date stockée.
      */
-    private function construireActionsPrioritaires(array $user, array $filialeIds, ?string $activite): array
+    private function construireActionsPrioritaires(array $user, array $filialeIds, ?string $activite, bool $seulementMes = false): array
     {
         $aujourdhui = date('Y-m-d');
 
@@ -374,9 +384,27 @@ class DashboardController
             $items[] = $it;
         }
 
+        foreach ($this->autresActions($user, $filialeIds, $activite) as $it) {
+            $items[] = $it;
+        }
+
         if ($activite && Dossier::deduireType($activite) === 'prestation_entreprise') {
             $items = array_values(array_filter($items, fn($it) => $it['type'] !== 'offre'));
         }
+        if ($seulementMes) {
+            $items = array_values(array_filter($items, fn($it) => (int) ($it['responsable_id'] ?? 0) === (int) $user['id']));
+        }
+        $noms = [];
+        try {
+            foreach (\App\Models\Utilisateur::allForOrganisation((int) $user['organisation_id']) as $u) {
+                $noms[(int) $u['id']] = (string) $u['nom'];
+            }
+        } catch (\Throwable $e) {
+        }
+        foreach ($items as &$it) {
+            $it['responsable_nom'] = $noms[(int) ($it['responsable_id'] ?? 0)] ?? '';
+        }
+        unset($it);
         $buckets = ['retard' => [], 'aujourd_hui' => [], 'a_venir' => []];
         foreach ($items as $item) {
             if ($item['echeance'] < $aujourdhui) {
@@ -393,5 +421,79 @@ class DashboardController
         unset($bucket);
 
         return $buckets;
+    }
+
+    /**
+     * Actions supplémentaires de « À faire maintenant » : dossiers à échéance (dépassée ou dans 7 jours),
+     * fournisseurs sans réponse, transport à encaisser (colis arrivés). Best-effort : une requête en échec
+     * n'empêche jamais l'affichage des autres actions.
+     */
+    private function autresActions(array $user, array $filialeIds, ?string $activite): array
+    {
+        $items = [];
+        if (empty($filialeIds)) {
+            return $items;
+        }
+        $pdo = \App\Core\Database::connection();
+        $ph = implode(',', array_fill(0, count($filialeIds), '?'));
+        $join = $activite ? ' INNER JOIN demandes dm ON dm.id = d.demande_id' : '';
+        $filtreAct = $activite ? ' AND dm.activite = ?' : '';
+        $vis = \App\Models\ActiviteAcces::sqlDossier('d.id');
+        $aujourdhui = date('Y-m-d');
+
+        try {
+            $st = $pdo->prepare("SELECT d.id, d.reference, d.objet, d.echeance, d.responsable_id FROM dossiers d$join
+                WHERE d.filiale_id IN ($ph) AND d.statut = 'actif' AND d.echeance IS NOT NULL AND d.echeance <= ?$filtreAct$vis ORDER BY d.echeance LIMIT 100");
+            $st->execute(array_merge($filialeIds, [date('Y-m-d', strtotime('+7 days'))], $activite ? [$activite] : []));
+            foreach ($st->fetchAll() as $d) {
+                $items[] = [
+                    'type' => 'dossier', 'type_label' => 'Dossier', 'id' => (int) $d['id'], 'dossier_id' => (int) $d['id'],
+                    'reference' => $d['reference'], 'titre' => $d['objet'], 'echeance' => $d['echeance'], 'echeance_synthetique' => false,
+                    'action' => $d['echeance'] < $aujourdhui ? 'Échéance du dossier dépassée' : 'Échéance du dossier proche',
+                    'bouton' => 'Ouvrir', 'lien' => '/index.php?r=dossiers/' . (int) $d['id'], 'responsable_id' => $d['responsable_id'] ?? null,
+                ];
+            }
+        } catch (\Throwable $e) {
+        }
+
+        try {
+            $st = $pdo->prepare("SELECT k.id, k.reference AS ref_k, k.date_envoi, k.date_relance, d.id AS dossier_id, d.reference, d.objet, d.responsable_id
+                FROM consultations_fournisseur k INNER JOIN dossiers d ON d.id = k.dossier_id$join
+                WHERE d.filiale_id IN ($ph) AND d.statut = 'actif' AND k.statut IN ('envoyee','relance')
+                  AND ((k.date_relance IS NOT NULL AND k.date_relance <= ?) OR (k.date_relance IS NULL AND k.date_envoi IS NOT NULL AND k.date_envoi <= ?))$filtreAct$vis LIMIT 100");
+            $st->execute(array_merge($filialeIds, [$aujourdhui, date('Y-m-d', strtotime('-5 days'))], $activite ? [$activite] : []));
+            foreach ($st->fetchAll() as $k) {
+                $items[] = [
+                    'type' => 'consultation', 'type_label' => 'Fournisseur', 'id' => (int) $k['id'], 'dossier_id' => (int) $k['dossier_id'],
+                    'reference' => $k['reference'], 'titre' => $k['objet'],
+                    'echeance' => $k['date_relance'] ?: date('Y-m-d', strtotime($k['date_envoi'] . ' +5 days')),
+                    'echeance_synthetique' => empty($k['date_relance']),
+                    'action' => 'Relancer le fournisseur (consultation ' . $k['ref_k'] . ')',
+                    'bouton' => 'Relancer', 'lien' => '/index.php?r=dossiers/' . (int) $k['dossier_id'], 'responsable_id' => $k['responsable_id'] ?? null,
+                ];
+            }
+        } catch (\Throwable $e) {
+        }
+
+        if ((!$activite || Dossier::deduireType($activite) === 'transport_logistique') && \App\Core\Schema::colonne('expedition_reservations', 'paye_le')) {
+            try {
+                $st = $pdo->prepare("SELECT r.id, r.expedition_id, r.client_nom, r.prix_vente, e.reference, e.devise, e.date_arrivee, e.created_by, c.nom AS client_lie
+                    FROM expedition_reservations r INNER JOIN expeditions e ON e.id = r.expedition_id LEFT JOIN clients c ON c.id = r.client_id
+                    WHERE e.filiale_id IN ($ph) AND e.statut IN ('arrivee','dedouanee') AND r.paye_le IS NULL AND r.prix_vente > 0 LIMIT 100");
+                $st->execute($filialeIds);
+                foreach ($st->fetchAll() as $r) {
+                    $client = trim((string) ($r['client_lie'] ?: $r['client_nom']));
+                    $items[] = [
+                        'type' => 'encaissement', 'type_label' => 'Paiement', 'id' => (int) $r['id'], 'dossier_id' => 0,
+                        'reference' => $r['reference'], 'titre' => $client !== '' ? $client : 'Client',
+                        'echeance' => $r['date_arrivee'] ?: $aujourdhui, 'echeance_synthetique' => empty($r['date_arrivee']),
+                        'action' => 'Transport à encaisser : ' . number_format((float) $r['prix_vente'], 0, ',', ' ') . ' ' . ($r['devise'] ?: ''),
+                        'bouton' => 'Encaisser', 'lien' => '/index.php?r=expeditions/' . (int) $r['expedition_id'], 'responsable_id' => $r['created_by'] ?? null,
+                    ];
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+        return $items;
     }
 }
