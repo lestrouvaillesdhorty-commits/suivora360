@@ -476,4 +476,55 @@ class ExpeditionController
         header('Location: ' . $retour);
         exit;
     }
+
+    /** Rappel de paiement du transport au client d'une réservation (WhatsApp / e-mail, FR/EN). */
+    public function rappelPaiement(array $params): void
+    {
+        $exp = $this->charger($params);
+        if (!$exp) {
+            return;
+        }
+        $r = Expedition::findReservation((int) ($params['rid'] ?? 0));
+        if (!$r || (int) $r['expedition_id'] !== (int) $exp['id']) {
+            http_response_code(404);
+            View::render('errors/404');
+            return;
+        }
+        $user = Auth::user();
+        $client = !empty($r['client_id']) ? (\App\Models\Client::find((int) $r['client_id']) ?: []) : [];
+        $r['client_nom_lie'] = $client['nom'] ?? '';
+        $nom = trim((string) ($client['nom'] ?? $r['client_nom'] ?? '')) ?: 'Client';
+        $contacts = [['nom' => $nom, 'fonction' => '', 'email' => trim((string) ($client['email'] ?? '')), 'telephone' => trim((string) ($client['telephone'] ?? ''))]];
+        $variantes = [];
+        foreach (['fr', 'en'] as $lg) {
+            $variantes[$lg] = \App\Services\MessagesRelance::paiementTransport($exp, $r, $lg, (string) ($user['nom'] ?? ''));
+        }
+        View::render('relances/message', [
+            'titre' => 'Rappeler le paiement du transport',
+            'sousTitre' => $nom . ' — expédition ' . $exp['reference'],
+            'retourUrl' => '/index.php?r=expeditions/' . (int) $exp['id'],
+            'retourLabel' => 'Retour à l\'expédition ' . $exp['reference'],
+            'contacts' => $contacts, 'variantes' => $variantes, 'messagerie' => \App\Services\Messagerie::detecter($user),
+            'formAction' => '/index.php?r=expeditions/' . (int) $exp['id'] . '/rappel-fait',
+            'formLabel' => "J'ai envoyé le rappel — noter",
+            'formAide' => "Le rappel est noté dans l'historique de l'expédition.",
+            'formHidden' => ['reservation_id' => (int) $r['id']],
+            'encaisser' => ['action' => '/index.php?r=expeditions/' . (int) $exp['id'] . '/reservation-payee', 'reservation_id' => (int) $r['id']],
+        ]);
+    }
+
+    public function rappelFait(array $params): void
+    {
+        $exp = $this->charger($params, true);
+        if (!$exp) {
+            return;
+        }
+        $r = Expedition::findReservation((int) ($_POST['reservation_id'] ?? 0));
+        if ($r && (int) $r['expedition_id'] === (int) $exp['id']) {
+            AuditLog::log((int) $exp['filiale_id'], (int) Auth::user()['id'], 'rappel_paiement_transport', 'expedition', (int) $exp['id'], ($r['client_nom'] ?: 'Dossier ' . $r['dossier_id']) . ' : ' . (string) ($_POST['canal'] ?? ''));
+            View::flash('succes', 'Rappel de paiement noté.');
+        }
+        header('Location: /index.php?r=expeditions/' . (int) $exp['id']);
+        exit;
+    }
 }

@@ -469,7 +469,7 @@ class DashboardController
                     'echeance' => $k['date_relance'] ?: date('Y-m-d', strtotime($k['date_envoi'] . ' +5 days')),
                     'echeance_synthetique' => empty($k['date_relance']),
                     'action' => 'Relancer le fournisseur (consultation ' . $k['ref_k'] . ')',
-                    'bouton' => 'Relancer', 'lien' => '/index.php?r=dossiers/' . (int) $k['dossier_id'], 'responsable_id' => $k['responsable_id'] ?? null,
+                    'bouton' => 'Relancer', 'lien' => '/index.php?r=consultations/' . (int) $k['id'] . '/relancer', 'responsable_id' => $k['responsable_id'] ?? null,
                 ];
             }
         } catch (\Throwable $e) {
@@ -488,7 +488,7 @@ class DashboardController
                         'reference' => $r['reference'], 'titre' => $client !== '' ? $client : 'Client',
                         'echeance' => $r['date_arrivee'] ?: $aujourdhui, 'echeance_synthetique' => empty($r['date_arrivee']),
                         'action' => 'Transport à encaisser : ' . number_format((float) $r['prix_vente'], 0, ',', ' ') . ' ' . ($r['devise'] ?: ''),
-                        'bouton' => 'Encaisser', 'lien' => '/index.php?r=expeditions/' . (int) $r['expedition_id'], 'responsable_id' => $r['created_by'] ?? null,
+                        'bouton' => 'Rappeler', 'lien' => '/index.php?r=expeditions/' . (int) $r['expedition_id'] . '/rappel-paiement/' . (int) $r['id'], 'responsable_id' => $r['created_by'] ?? null,
                     ];
                 }
             } catch (\Throwable $e) {

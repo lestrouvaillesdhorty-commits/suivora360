@@ -119,6 +119,10 @@ $badges = [
       </form>
     </div>
 
+    <?php if (in_array($consultation['statut'], ['envoyee', 'relance'], true)): ?>
+    <div class="card"><a href="/index.php?r=consultations/<?= (int) $consultation['id'] ?>/relancer" class="btn btn-secondary">Relancer le fournisseur</a></div>
+    <?php endif; ?>
+
     <?php if (\App\Core\Auth::canWrite()): ?>
     <div class="card">
       <h2>Supprimer cette consultation</h2>

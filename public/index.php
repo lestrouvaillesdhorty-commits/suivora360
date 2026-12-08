@@ -891,6 +891,10 @@ $router->post('/expeditions/{id}/modifier-reservation', function ($params) { Aut
 $router->post('/expeditions/{id}/formalites', function ($params) { Auth::requireLogin(); (new \App\Controllers\ExpeditionController())->formalites($params); });
 $router->post('/expeditions/{id}/documents', function ($params) { Auth::requireLogin(); (new \App\Controllers\ExpeditionController())->document($params); });
 $router->post('/expeditions/{id}/valider-reservation', function ($params) { Auth::requireLogin(); (new \App\Controllers\ExpeditionController())->validerReservation($params); });
+$router->get('/expeditions/{id}/rappel-paiement/{rid}', function ($params) { Auth::requireLogin(); (new \App\Controllers\ExpeditionController())->rappelPaiement($params); });
+$router->post('/expeditions/{id}/rappel-fait', function ($params) { Auth::requireLogin(); (new \App\Controllers\ExpeditionController())->rappelFait($params); });
+$router->get('/consultations/{id}/relancer', function ($params) { Auth::requireLogin(); (new ConsultationController())->relancer($params); });
+$router->post('/consultations/{id}/relancee', function ($params) { Auth::requireLogin(); (new ConsultationController())->marquerRelancee($params); });
 $router->post('/expeditions/{id}/reservation-payee', function ($params) { Auth::requireLogin(); (new \App\Controllers\ExpeditionController())->reservationPayee($params); });
 $router->post('/expeditions/{id}/supprimer-reservation', function ($params) { Auth::requireLogin(); (new \App\Controllers\ExpeditionController())->supprimerReservation($params); });
 

@@ -325,6 +325,64 @@ class ConsultationController
         return $liste;
     }
 
+    private function consultationRelance(array $params): ?array
+    {
+        $user = Auth::user();
+        $consultation = ConsultationFournisseur::findWithDetails((int) ($params['id'] ?? 0));
+        if (!$consultation || !ConsultationFournisseur::userCanAccess($user, $consultation)) {
+            http_response_code(404);
+            View::render('errors/404');
+            return null;
+        }
+        return $consultation;
+    }
+
+    /** Message de relance au fournisseur (WhatsApp / e-mail, FR/EN) pour une consultation sans réponse. */
+    public function relancer(array $params): void
+    {
+        $consultation = $this->consultationRelance($params);
+        if (!$consultation) {
+            return;
+        }
+        $user = Auth::user();
+        $fournisseur = Fournisseur::find((int) $consultation['fournisseur_id']) ?: [];
+        $contacts = $fournisseur ? $this->contactsFournisseur($fournisseur) : [];
+        if (!$contacts) {
+            $contacts = [['cle' => 'p', 'prenom' => '', 'nom' => (string) $consultation['fournisseur_nom'], 'fonction' => '', 'email' => '', 'telephone' => '']];
+        }
+        $variantes = [];
+        foreach (['fr', 'en'] as $lg) {
+            $variantes[$lg] = \App\Services\MessagesRelance::fournisseur($consultation, (string) $consultation['dossier_reference'], $lg, (string) ($user['nom'] ?? ''));
+        }
+        View::render('relances/message', [
+            'titre' => 'Relancer le fournisseur',
+            'sousTitre' => $consultation['fournisseur_nom'] . ' — consultation ' . $consultation['reference'] . ' (dossier ' . $consultation['dossier_reference'] . ')',
+            'retourUrl' => '/index.php?r=consultations/' . (int) $consultation['id'],
+            'retourLabel' => 'Retour à la consultation ' . $consultation['reference'],
+            'contacts' => $contacts, 'variantes' => $variantes, 'messagerie' => \App\Services\Messagerie::detecter($user),
+            'formAction' => '/index.php?r=consultations/' . (int) $consultation['id'] . '/relancee',
+            'formLabel' => "J'ai relancé le fournisseur — noter la relance",
+            'formAide' => 'Le prochain rappel automatique est reporté de 5 jours.',
+            'formHidden' => [], 'encaisser' => null,
+        ]);
+    }
+
+    public function marquerRelancee(array $params): void
+    {
+        Auth::requireWrite();
+        $consultation = $this->consultationRelance($params);
+        if (!$consultation) {
+            return;
+        }
+        if (Auth::verifyCsrf($_POST['csrf_token'] ?? null) && in_array($consultation['statut'], ['envoyee', 'relance'], true)) {
+            ConsultationFournisseur::updateStatut((int) $consultation['id'], 'relance', date('Y-m-d', strtotime('+5 days')));
+            AuditLog::log((int) $consultation['filiale_id'], (int) Auth::user()['id'], 'relance_consultation', 'consultation', (int) $consultation['id'], (string) ($_POST['canal'] ?? ''));
+            View::flash('succes', 'Relance notée. Prochain rappel dans 5 jours.');
+        }
+        header('Location: /index.php?r=consultations/' . (int) $consultation['id']);
+        exit;
+    }
+
     public function preparerPartage(array $params): void
     {
         $user = Auth::user();

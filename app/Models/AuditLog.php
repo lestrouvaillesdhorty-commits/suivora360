@@ -88,6 +88,8 @@ class AuditLog
         'creation_utilisateur' => 'Utilisateur créé',
         'modification_utilisateur' => 'Utilisateur modifié',
         'changement_role_utilisateur' => 'Rôle d\'un utilisateur changé',
+        'relance_consultation' => 'Fournisseur relancé',
+        'rappel_paiement_transport' => 'Rappel de paiement du transport',
         'relance_cotation' => 'Client relancé pour un devis',
         'changement_visibilite_utilisateur' => 'Visibilité d\'un utilisateur changée',
         'creation_organisation' => 'Espace entreprise créé (administrateur Suivora)',
