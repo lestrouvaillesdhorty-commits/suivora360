@@ -76,3 +76,12 @@ Si une page affiche une erreur générique, tu peux temporairement passer
 `APP_DEBUG=true` dans `.env` pour voir le message d'erreur précis — à remettre
 sur `false` une fois le problème réglé (pour ne pas exposer de détails
 techniques publiquement).
+
+## Notifications téléphone, e-mails et rappels automatiques (v300)
+
+1. **Téléphone** : ouvrir Suivora360 dans Chrome (Android) → menu *Notifications* → « Activer sur cet appareil » → Autoriser → « Envoyer un test ».
+   Sur iPhone : Safari → Partager → « Sur l'écran d'accueil », ouvrir l'icône, puis activer (iOS 16.4 minimum).
+2. **E-mails** : dans le fichier `.env` du serveur, renseigner `MAIL_FROM_ADDRESS=` avec une adresse de VOTRE domaine (ex. `notifications@ltdh-importexport.com`). Tester avec « M'envoyer un e-mail de test » (page Notifications).
+3. **Rappels automatiques sans ouvrir l'application** : IONOS → Hébergement → *Tâches planifiées* (Cron) → créer une tâche **tous les jours à 7 h**, commande : `php /chemin/vers/suivora360/public/cron_rappels.php`
+   (ou, si seule l'URL est possible : `https://VOTRE-SITE/cron_rappels.php?token=VOTRE_CRON_TOKEN`, `CRON_TOKEN` défini dans `.env`).
+   La page Notifications affiche la date du dernier passage.

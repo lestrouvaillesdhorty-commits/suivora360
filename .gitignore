@@ -4,3 +4,5 @@
 /storage/uploads/
 *.sqlite
 storage/cache/
+/storage/push_vapid.json
+/storage/cron_rappels_last.txt

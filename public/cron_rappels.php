@@ -22,4 +22,6 @@ if (PHP_SAPI !== 'cli') {
     }
     header('Content-Type: text/plain; charset=utf-8');
 }
-echo 'OK — ' . Rappels::pourTous() . " utilisateur(s) traité(s)\n";
+$n = Rappels::pourTous();
+@file_put_contents(__DIR__ . '/../storage/cron_rappels_last.txt', (string) time());
+echo 'OK — ' . $n . " utilisateur(s) traité(s)\n";

@@ -43,7 +43,13 @@ class Notification
             $entiteId,
             date('Y-m-d H:i:s'),
         ]);
-        return (int) Database::connection()->lastInsertId();
+        $nid = (int) Database::connection()->lastInsertId();
+        // Notification sur le téléphone / l'ordinateur (si l'appareil a été activé). Best-effort.
+        try {
+            \App\Services\WebPush::pourUtilisateur($utilisateurId);
+        } catch (\Throwable $e) {
+        }
+        return $nid;
     }
 
     /**

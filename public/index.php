@@ -19,6 +19,7 @@ use App\Controllers\FournisseurController;
 use App\Controllers\FournisseurLienController;
 use App\Controllers\ListesController;
 use App\Controllers\NotificationController;
+use App\Controllers\PushController;
 use App\Controllers\OffreController;
 use App\Controllers\ParametresController;
 use App\Controllers\SecuriteController;
@@ -1214,6 +1215,32 @@ $router->post('/notifications/{id}/lue', function ($params) {
 $router->post('/notifications/tout-marquer-lu', function () {
     Auth::requireLogin();
     (new NotificationController())->marquerToutesLues();
+});
+
+// Notifications sur téléphone / ordinateur (Web Push)
+$router->get('/push/cle', function () {
+    Auth::requireLogin();
+    (new PushController())->cle();
+});
+$router->post('/push/abonner', function () {
+    Auth::requireLogin();
+    (new PushController())->abonner();
+});
+$router->post('/push/desabonner', function () {
+    Auth::requireLogin();
+    (new PushController())->desabonner();
+});
+$router->post('/push/test', function () {
+    Auth::requireLogin();
+    (new PushController())->test();
+});
+$router->post('/push/test-email', function () {
+    Auth::requireLogin();
+    (new PushController())->testEmail();
+});
+// Lu par le service worker : pas de redirection vers la connexion (réponse générique si non connecté).
+$router->get('/push/derniere', function () {
+    (new PushController())->derniere();
 });
 
 $routeParam = $_GET['r'] ?? '/';

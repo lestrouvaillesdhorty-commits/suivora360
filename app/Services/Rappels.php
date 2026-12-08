@@ -52,6 +52,65 @@ class Rappels
         } catch (\Throwable $e) {
             // best-effort
         }
+        self::autresRappels($user);
+    }
+
+    /**
+     * Rappels commerciaux : relance de commande à faire, cotation envoyée sans réponse, consultation fournisseur
+     * sans réponse. Pour les dossiers actifs dont l'utilisateur est responsable ; chaque rappel au plus tous les 5 jours.
+     */
+    private static function autresRappels(array $user): void
+    {
+        $pdo = Database::connection();
+        $uid = (int) $user['id'];
+        $aujourdhui = date('Y-m-d');
+        $regles = [
+            [
+                'type' => 'commande_relance', 'entite' => 'commande', 'titre' => 'Relance à faire',
+                'sql' => "SELECT c.id, c.filiale_id, d.id AS dossier_id, d.reference, c.prochaine_action AS detail FROM commandes c
+                          JOIN dossiers d ON d.id = c.dossier_id
+                          WHERE d.statut = 'actif' AND d.responsable_id = ? AND c.statut = 'en_cours' AND c.date_relance IS NOT NULL AND c.date_relance <= ? LIMIT 30",
+                'param' => $aujourdhui,
+                'texte' => fn ($r) => $r['reference'] . ' : relance de la commande prévue' . (!empty($r['detail']) ? ' (' . $r['detail'] . ')' : '') . '.',
+            ],
+            [
+                'type' => 'cotation_sans_reponse', 'entite' => 'cotation', 'titre' => 'Cotation sans réponse',
+                'sql' => "SELECT q.id, q.filiale_id, d.id AS dossier_id, d.reference, q.reference AS ref_q FROM cotations q
+                          JOIN dossiers d ON d.id = q.dossier_id
+                          WHERE d.statut = 'actif' AND d.responsable_id = ? AND q.statut = 'envoyee' AND q.updated_at <= ? LIMIT 30",
+                'param' => date('Y-m-d H:i:s', strtotime('-7 days')),
+                'texte' => fn ($r) => $r['reference'] . ' : la cotation ' . $r['ref_q'] . ' est envoyée depuis plus de 7 jours sans réponse du client. Pensez à le relancer.',
+            ],
+            [
+                'type' => 'consultation_sans_reponse', 'entite' => 'consultation', 'titre' => 'Fournisseur sans réponse',
+                'sql' => "SELECT k.id, k.filiale_id, d.id AS dossier_id, d.reference, k.reference AS ref_k FROM consultations_fournisseur k
+                          JOIN dossiers d ON d.id = k.dossier_id
+                          WHERE d.statut = 'actif' AND d.responsable_id = ? AND k.statut IN ('envoyee','relance')
+                            AND ((k.date_relance IS NOT NULL AND k.date_relance <= ?) OR (k.date_relance IS NULL AND k.date_envoi IS NOT NULL AND k.date_envoi <= ?)) LIMIT 30",
+                'param' => $aujourdhui,
+                'param2' => date('Y-m-d', strtotime('-5 days')),
+                'texte' => fn ($r) => $r['reference'] . ' : la consultation ' . $r['ref_k'] . " n'a pas reçu de réponse du fournisseur. À relancer.",
+            ],
+        ];
+        foreach ($regles as $rg) {
+            try {
+                $st = $pdo->prepare($rg['sql']);
+                $params = [$uid, $rg['param']];
+                if (isset($rg['param2'])) {
+                    $params[] = $rg['param2'];
+                }
+                $st->execute($params);
+                foreach ($st->fetchAll() as $r) {
+                    if (Notification::existeRecente($uid, $rg['type'], $rg['entite'], (int) $r['id'], 5)) {
+                        continue;
+                    }
+                    Notification::notifier($user, (int) $r['filiale_id'], $rg['type'], $rg['titre'], ($rg['texte'])($r),
+                        '/index.php?r=dossiers/' . $r['dossier_id'], $rg['entite'], (int) $r['id']);
+                }
+            } catch (\Throwable $e) {
+                // best-effort : une règle en échec n'empêche pas les autres
+            }
+        }
     }
 
     /**

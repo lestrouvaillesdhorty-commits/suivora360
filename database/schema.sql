@@ -838,3 +838,19 @@ CREATE TABLE IF NOT EXISTS activites_org (
     fournie TINYINT(1) NOT NULL DEFAULT 0,
     created_at VARCHAR(19) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Notifications sur téléphone/ordinateur (Web Push) — migrate_v87.php
+CREATE TABLE IF NOT EXISTS push_abonnements (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    utilisateur_id INT NOT NULL,
+    endpoint_hash VARCHAR(64) NOT NULL,
+    endpoint TEXT NOT NULL,
+    p256dh VARCHAR(255) NULL,
+    auth_cle VARCHAR(255) NULL,
+    appareil VARCHAR(255) NULL,
+    created_at VARCHAR(19) NOT NULL,
+    dernier_envoi VARCHAR(19) NULL,
+    derniere_erreur VARCHAR(255) NULL,
+    UNIQUE KEY idx_push_endpoint (endpoint_hash),
+    KEY idx_push_user (utilisateur_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

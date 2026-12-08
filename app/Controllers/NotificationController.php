@@ -12,8 +12,22 @@ class NotificationController
     {
         $user = Auth::user();
         $notifications = Notification::recentesFor((int) $user['id'], 30);
+        $mailOk = filter_var((string) \App\Core\Env::get('MAIL_FROM_ADDRESS', ''), FILTER_VALIDATE_EMAIL) !== false;
+        $cronTs = null;
+        $f = dirname(__DIR__, 2) . '/storage/cron_rappels_last.txt';
+        if (is_file($f)) {
+            $cronTs = (int) trim((string) @file_get_contents($f)) ?: null;
+        }
+        $appareils = 0;
+        try {
+            $st = \App\Core\Database::connection()->prepare('SELECT COUNT(*) FROM push_abonnements WHERE utilisateur_id = ?');
+            $st->execute([(int) $user['id']]);
+            $appareils = (int) $st->fetchColumn();
+        } catch (\Throwable $e) {
+        }
         View::render('notifications/index', [
             'notifications' => $notifications,
+            'diag' => ['mail' => $mailOk, 'cron' => $cronTs, 'appareils' => $appareils, 'push' => \App\Services\WebPush::disponible()],
         ]);
     }
 
