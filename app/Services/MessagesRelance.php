@@ -32,6 +32,31 @@ class MessagesRelance
         return ['sujet' => $L('Relance — demande de prix ', 'Follow-up — request for quotation ') . ($consultation['reference'] ?? ''), 'corps' => implode("\n", $m)];
     }
 
+    public static function depart(array $exp, array $resa, string $lang, string $signature): array
+    {
+        $en = $lang === 'en';
+        $L = fn(string $fr, string $an) => $en ? $an : $fr;
+        $client = trim((string) (($resa['client_nom_lie'] ?? '') ?: ($resa['client_nom'] ?? '')));
+        $m = [$client !== '' ? $L('Bonjour ', 'Hello ') . $client . ',' : $L('Bonjour,', 'Hello,'), ''];
+        $desc = trim((string) ($resa['description'] ?? ''));
+        $de = trim((string) ($exp['origine'] ?? ''));
+        $vers = trim((string) ($exp['destination'] ?? ''));
+        $m[] = $L('Votre colis', 'Your parcel') . ($desc !== '' ? ' (' . $desc . ')' : '') . $L(' est bien parti', ' has left')
+            . ($de !== '' ? $L(' de ', ' from ') . $de : '') . (!empty($exp['date_depart']) ? $L(' le ', ' on ') . date('d/m/Y', strtotime($exp['date_depart'])) : '')
+            . ($vers !== '' ? $L(', à destination de ', ', bound for ') . $vers : '') . '.';
+        if (!empty($exp['date_arrivee'])) {
+            $m[] = $L('Arrivée prévue vers le ', 'Estimated arrival around ') . date('d/m/Y', strtotime($exp['date_arrivee'])) . '.';
+        }
+        if (!empty($exp['numero_suivi'])) {
+            $m[] = $L('Numéro de suivi : ', 'Tracking number: ') . $exp['numero_suivi'];
+        }
+        $m[] = '';
+        $m[] = $L('Nous vous prévenons dès son arrivée.', 'We will notify you as soon as it arrives.');
+        $m[] = $L('Cordialement,', 'Best regards,');
+        $m[] = $signature;
+        return ['sujet' => $L('Votre colis est parti — expédition ', 'Your parcel has left — shipment ') . ($exp['reference'] ?? ''), 'corps' => implode("\n", $m)];
+    }
+
     public static function paiementTransport(array $exp, array $resa, string $lang, string $signature): array
     {
         $en = $lang === 'en';

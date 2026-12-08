@@ -60,7 +60,7 @@ $tarifMode = Expedition::modeAchat($exp) === 'tarif';
   <?php if (!$reservations): ?>
     <div class="empty-state">Aucune réservation pour le moment.</div>
   <?php else: ?>
-  <style>@media (min-width:901px){.tbl-resa th,.tbl-resa td{white-space:nowrap;padding-left:8px;padding-right:8px}.tbl-resa td:first-child{white-space:normal;min-width:190px;max-width:260px}.tbl-resa td:last-child>div{flex-wrap:nowrap!important}}</style>
+  <style>@media (min-width:901px){.tbl-resa th,.tbl-resa td{white-space:nowrap;padding-left:8px;padding-right:8px}.tbl-resa td:first-child{white-space:normal;min-width:190px;max-width:260px}.tbl-resa td:last-child>div{flex-wrap:wrap!important;max-width:200px}}</style>
   <table class="table responsive-cards tbl-resa">
     <thead><tr><th>Client / dossier</th><th>Marchandise</th><th>Volume</th><th>Poids</th><th>Colis / pal.</th><th>Prix vendu</th><?php if ($voitMarges): ?><th>Coût imputé</th><th>Marge</th><?php endif; ?><th></th></tr></thead>
     <tbody>
@@ -88,6 +88,9 @@ $tarifMode = Expedition::modeAchat($exp) === 'tarif';
         <?php endif; ?>
         <td><?php if ($peutEcrire): ?><div style="display:flex;gap:6px;align-items:flex-start;flex-wrap:wrap">
           <a class="btn btn-sm btn-secondary" href="<?= $base ?>&modifier=<?= (int) $r['id'] ?>#modifier" style="display:inline-block;padding:0 12px;height:36px;min-height:36px;line-height:36px;font-size:13px;box-sizing:border-box">Modifier</a>
+          <?php $btnMsg = 'display:inline-block;padding:0 12px;height:36px;min-height:36px;line-height:36px;font-size:13px;box-sizing:border-box'; ?>
+          <?php if ($exp['statut'] === 'partie'): ?><a class="btn btn-sm btn-secondary" href="<?= $base ?>/depart-message/<?= (int) $r['id'] ?>" style="<?= $btnMsg ?>">Prévenir du départ</a><?php endif; ?>
+          <?php if (in_array($exp['statut'], ['arrivee', 'dedouanee'], true) && array_key_exists('paye_le', $r) && empty($r['paye_le']) && (float) $r['prix_vente'] > 0): ?><a class="btn btn-sm btn-secondary" href="<?= $base ?>/rappel-paiement/<?= (int) $r['id'] ?>" style="<?= $btnMsg ?>">Rappeler le paiement</a><?php endif; ?>
           <form method="post" action="<?= $base ?>/supprimer-reservation" onsubmit="return confirm('Retirer cette réservation ?')" style="margin:0">
             <input type="hidden" name="csrf_token" value="<?= View::e($csrfToken) ?>"><input type="hidden" name="reservation_id" value="<?= (int) $r['id'] ?>">
             <button class="btn btn-sm btn-secondary" type="submit" style="color:#b3261e;border-color:#e3b5b1;padding:0 12px;height:36px;min-height:36px;font-size:13px;box-sizing:border-box">Retirer</button></form></div>

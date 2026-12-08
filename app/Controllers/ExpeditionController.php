@@ -527,4 +527,55 @@ class ExpeditionController
         header('Location: /index.php?r=expeditions/' . (int) $exp['id']);
         exit;
     }
+
+    /** Prévient le client d'une réservation que son colis est parti (WhatsApp / e-mail, FR/EN). */
+    public function departMessage(array $params): void
+    {
+        $exp = $this->charger($params);
+        if (!$exp) {
+            return;
+        }
+        $r = Expedition::findReservation((int) ($params['rid'] ?? 0));
+        if (!$r || (int) $r['expedition_id'] !== (int) $exp['id']) {
+            http_response_code(404);
+            View::render('errors/404');
+            return;
+        }
+        $user = Auth::user();
+        $client = !empty($r['client_id']) ? (\App\Models\Client::find((int) $r['client_id']) ?: []) : [];
+        $r['client_nom_lie'] = $client['nom'] ?? '';
+        $nom = trim((string) ($client['nom'] ?? $r['client_nom'] ?? '')) ?: 'Client';
+        $contacts = [['nom' => $nom, 'fonction' => '', 'email' => trim((string) ($client['email'] ?? '')), 'telephone' => trim((string) ($client['telephone'] ?? ''))]];
+        $variantes = [];
+        foreach (['fr', 'en'] as $lg) {
+            $variantes[$lg] = \App\Services\MessagesRelance::depart($exp, $r, $lg, (string) ($user['nom'] ?? ''));
+        }
+        View::render('relances/message', [
+            'titre' => 'Prévenir du départ du colis',
+            'sousTitre' => $nom . ' — expédition ' . $exp['reference'],
+            'retourUrl' => '/index.php?r=expeditions/' . (int) $exp['id'],
+            'retourLabel' => 'Retour à l\'expédition ' . $exp['reference'],
+            'contacts' => $contacts, 'variantes' => $variantes, 'messagerie' => \App\Services\Messagerie::detecter($user),
+            'formAction' => '/index.php?r=expeditions/' . (int) $exp['id'] . '/depart-fait',
+            'formLabel' => "J'ai prévenu le client — noter",
+            'formAide' => "Le message est noté dans l'historique de l'expédition.",
+            'formHidden' => ['reservation_id' => (int) $r['id']],
+            'encaisser' => null,
+        ]);
+    }
+
+    public function departFait(array $params): void
+    {
+        $exp = $this->charger($params, true);
+        if (!$exp) {
+            return;
+        }
+        $r = Expedition::findReservation((int) ($_POST['reservation_id'] ?? 0));
+        if ($r && (int) $r['expedition_id'] === (int) $exp['id']) {
+            AuditLog::log((int) $exp['filiale_id'], (int) Auth::user()['id'], 'depart_client_prevenu', 'expedition', (int) $exp['id'], ($r['client_nom'] ?: 'Dossier ' . $r['dossier_id']) . ' : ' . (string) ($_POST['canal'] ?? ''));
+            View::flash('succes', 'Message de départ noté.');
+        }
+        header('Location: /index.php?r=expeditions/' . (int) $exp['id']);
+        exit;
+    }
 }

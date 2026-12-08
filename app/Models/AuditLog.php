@@ -88,6 +88,7 @@ class AuditLog
         'creation_utilisateur' => 'Utilisateur créé',
         'modification_utilisateur' => 'Utilisateur modifié',
         'changement_role_utilisateur' => 'Rôle d\'un utilisateur changé',
+        'depart_client_prevenu' => 'Client prévenu du départ',
         'relance_consultation' => 'Fournisseur relancé',
         'rappel_paiement_transport' => 'Rappel de paiement du transport',
         'relance_cotation' => 'Client relancé pour un devis',
