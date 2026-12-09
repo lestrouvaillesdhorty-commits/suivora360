@@ -19,7 +19,7 @@ class Expedition
     public const TARIFICATIONS = ['forfait' => 'Forfait', 'm3' => 'Au m³', 'kg' => 'Au kilo', 'colis' => 'Par colis', 'palette' => 'Par palette'];
 
     public const MODES_ACHAT = ['capacite' => "Capacité achetée d'avance", 'tarif' => 'À la demande, au tarif du transitaire'];
-    public const TARIFS_ACHAT = ['m3' => 'au m³', 'kg' => 'au kilo', 'colis' => 'par colis', 'palette' => 'par palette'];
+    public const TARIFS_ACHAT = ['m3' => 'au m³', 'kg' => 'au kilo', 'colis' => 'par valise (colis)', 'palette' => 'par palette'];
 
     public const CAS_SPECIAUX = ['hors_format' => 'Hors format', 'alcool' => 'Alcool', 'dangereux' => 'Produit dangereux', 'autre' => 'Autre cas particulier'];
 

@@ -26,6 +26,7 @@ $v = fn(string $champ) => $offrePrecedente[$champ] ?? '';
   <div class="info-note" style="margin-top:10px;margin-bottom:0">Le formulaire est prérempli avec les valeurs de la v<?= (int) $offrePrecedente['version'] ?> — l'ancienne version sera conservée dans l'historique et marquée « Remplacée ».</div>
 <?php endif; ?>
 
+<?php if ($typeDossier === 'transport_logistique') { include __DIR__ . '/_form_transport.php'; return; } ?>
 <?php $guide = !$edition; ?>
 <div class="card" style="max-width:760px">
   <form<?= $guide ? ' data-etapes' : '' ?> method="post" enctype="multipart/form-data" action="<?= $edition ? '/index.php?r=offres/' . (int) $offrePrecedente['id'] . '/modifier' : ($manuel ? '/index.php?r=dossiers/' . (int) $dossier['id'] . '/offres/manuelle' : '/index.php?r=consultations/' . $consultation['id'] . '/offres') ?>">

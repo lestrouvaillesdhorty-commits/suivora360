@@ -1614,3 +1614,11 @@ details[open] > .ex-sum .ex-chev { transform:rotate(180deg) }
   .alert { display: none !important; }
   a { color: inherit !important; text-decoration: none !important; }
 }
+
+.tr-choix { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; margin:8px 0 14px }
+.tr-opt { text-align:left; border:1px solid #D5E3E6; background:#fff; border-radius:10px; padding:10px 12px; cursor:pointer; font:inherit; color:#1C2B36 }
+.tr-opt b { display:block; font-weight:600 }
+.tr-opt span { display:block; font-size:12.5px; color:#5B6B78; margin-top:2px }
+.tr-opt.on { border:2px solid #0F7F8C; background:#F1F9FA; padding:9px 11px }
+.tr-best td { background:#EAF7EF }
+.tr-bd { font-size:11px; padding:2px 8px; border-radius:8px; background:#D4F0DE; color:#17653A; margin-left:6px }
