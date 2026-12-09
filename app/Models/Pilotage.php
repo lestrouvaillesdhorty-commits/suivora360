@@ -1094,6 +1094,33 @@ class Pilotage
         return self::agregerMontants($stmt->fetchAll(), $filters['devise'], $filialeIds);
     }
 
+    /** Détail de la carte « Valeur des dossiers actifs » : un dossier actif par ligne, avec son dernier devis accepté. */
+    public static function detailDossiersActifs(array $user, array $filters): array
+    {
+        $filialeIds = Filiale::visibleIdsFor($user);
+        if (empty($filialeIds)) {
+            return [];
+        }
+        $placeholders = implode(',', array_fill(0, count($filialeIds), '?'));
+        $sql = "SELECT d.id AS dossier_id, d.reference AS dossier_reference, d.objet AS dossier_objet, d.responsable_id, d.filiale_id,
+                       co.id AS cotation_id, co.reference AS cotation_reference, co.montant_total, co.devise,
+                       COALESCE(dm.activite,'') AS activite, cl.nom AS client_nom
+                FROM cotations co
+                INNER JOIN dossiers d ON d.id = co.dossier_id
+                INNER JOIN demandes dm ON dm.id = d.demande_id
+                LEFT JOIN clients cl ON cl.id = dm.client_id
+                WHERE co.filiale_id IN ($placeholders) AND co.statut = 'acceptee' AND d.statut = 'actif'
+                  AND co.id = (SELECT MAX(co2.id) FROM cotations co2 WHERE co2.dossier_id = d.id AND co2.statut = 'acceptee')";
+        $params = $filialeIds;
+        if (!empty($filters['activite'])) { $sql .= ' AND dm.activite = ?'; $params[] = $filters['activite']; }
+        if (!empty($filters['client_id'])) { $sql .= ' AND dm.client_id = ?'; $params[] = $filters['client_id']; }
+        if (!empty($filters['responsable_id'])) { $sql .= ' AND d.responsable_id = ?'; $params[] = $filters['responsable_id']; }
+        $sql .= ' ORDER BY co.montant_total DESC';
+        $stmt = Database::connection()->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
+    }
+
     /** Répartition des montants HT (population A) par activité — pour le donut/graphique. */
     public static function repartitionParActivite(array $lignesCommandes, string $devise, array $filialeIds): array
     {

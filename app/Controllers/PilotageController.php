@@ -214,11 +214,11 @@ class PilotageController
         $user = Auth::user();
 
         $filters = Pilotage::resoudreFiltres($_GET);
-        $axe = in_array($_GET['axe'] ?? '', ['activite', 'responsable', 'tout'], true) ? $_GET['axe'] : 'tout';
+        $axe = in_array($_GET['axe'] ?? '', ['activite', 'responsable', 'tout', 'actifs'], true) ? $_GET['axe'] : 'tout';
         $valeur = trim($_GET['valeur'] ?? '');
         $retour = trim($_GET['retour'] ?? '');
 
-        $operations = Pilotage::detailOperations($user, $filters, $axe, $valeur);
+        $operations = $axe === 'actifs' ? Pilotage::detailDossiersActifs($user, $filters) : Pilotage::detailOperations($user, $filters, $axe, $valeur);
 
         View::render('pilotage/detail', [
             'operations' => $operations,

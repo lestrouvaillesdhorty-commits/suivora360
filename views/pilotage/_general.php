@@ -53,12 +53,12 @@ function pdFiltreUrl(string $cle, $valeur, array $filters): string {
     </div>
   </div>
 
-  <div class="kpi-card">
+  <div class="kpi-card clickable" onclick="window.location='<?= pdDetailUrl('actifs', '', $filters, $qs) ?>'">
     <div class="kpi-icon orange"><?= Icon::svg('folder') ?></div>
     <div class="kpi-body">
       <div class="kpi-label">Valeur des dossiers actifs <span class="info-tip" data-tip="Photographie à date : somme de la dernière cotation acceptée de chaque dossier actuellement actif. Ne dépend pas de la période sélectionnée (seuls activité/responsable s'appliquent).">i</span></div>
       <div class="kpi-value"><?= Pilotage::fmt($vg['valeur_dossiers_actifs']['total'], $filters['devise']) ?></div>
-      <div class="kpi-sub">Indépendant de la période</div>
+      <div class="kpi-sub">Indépendant de la période · voir le détail</div>
       <?= Pilotage::avertissementNonConvertis($vg['valeur_dossiers_actifs']['non_convertis']) ?>
     </div>
   </div>
