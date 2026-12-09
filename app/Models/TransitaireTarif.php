@@ -12,6 +12,9 @@ use App\Core\Database;
  */
 class TransitaireTarif
 {
+    /** Unités de facturation d'un transitaire : le colis et la valise sont deux unités distinctes ; la valise se vend en 23 kg ou 32 kg. */
+    public const UNITES = ['m3' => 'au m³', 'kg' => 'au kilo', 'colis' => 'par colis', 'valise23' => 'par valise de 23 kg', 'valise32' => 'par valise de 32 kg', 'valise' => 'par valise (autre poids)', 'palette' => 'par palette'];
+
     public static function disponible(): bool
     {
         try {
@@ -77,7 +80,7 @@ class TransitaireTarif
     {
         $destination = mb_substr(trim($destination), 0, 120);
         if (!self::disponible() || !isset(Expedition::MODES[$mode]) || !in_array($famille, ['alimentaire', 'non_alimentaire'], true)
-            || !isset(Expedition::TARIFS_ACHAT[$unite]) || $montant < 0 || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateDebut)) {
+            || !isset(self::UNITES[$unite]) || $montant < 0 || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateDebut)) {
             return false;
         }
         $pdo = Database::connection();

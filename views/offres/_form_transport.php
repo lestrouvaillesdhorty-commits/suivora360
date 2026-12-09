@@ -47,13 +47,15 @@ $fid = (int) ($consultation['fournisseur_id'] ?? 0);
     <div class="form-row">
       <div class="form-group"><label>Poids (kg)</label><input type="number" step="0.01" name="poids_kg" id="pKg" value="<?= View::e((string) ($v('poids_kg') !== '' ? $v('poids_kg') : $fmtq($qA['kg']))) ?>"></div>
       <div class="form-group"><label>Volume (m³)</label><input type="number" step="0.001" name="volume_m3" id="pM3" value="<?= View::e((string) ($v('volume_m3') !== '' ? $v('volume_m3') : $fmtq($qA['m3']))) ?>"></div>
-      <div class="form-group"><label>Valises (colis)</label><input type="number" name="nombre_colis" id="pCol" value="<?= View::e((string) ($v('nombre_colis') !== '' ? $v('nombre_colis') : $fmtq($qA['colis']))) ?>"></div>
+      <div class="form-group"><label>Colis</label><input type="number" name="nombre_colis" id="pCol" value="<?= View::e((string) ($v('nombre_colis') !== '' ? $v('nombre_colis') : $fmtq($qA['colis']))) ?>"></div>
+      <div class="form-group"><label>Valises de 23 kg</label><input type="number" id="pV23" value=""></div>
+      <div class="form-group"><label>Valises de 32 kg</label><input type="number" id="pV32" value=""></div>
     </div>
 
     <h3 style="margin:14px 0 8px">Tarif du transitaire</h3>
     <div class="form-row">
       <div class="form-group"><label>Il facture</label>
-        <select id="tUnite" name="item_unite[]"><option value="m³">Au m³</option><option value="kg">Au kilo</option><option value="valise">Par valise</option><option value="forfait">Au forfait</option></select></div>
+        <select id="tUnite" name="item_unite[]"><option value="m³">Au m³</option><option value="kg">Au kilo</option><option value="colis">Par colis</option><option value="valise23">Par valise de 23 kg</option><option value="valise32">Par valise de 32 kg</option><option value="forfait">Au forfait</option></select></div>
       <div class="form-group"><label id="tPrixLib">Prix unitaire</label><input type="number" step="0.01" name="item_prix_unitaire[]" id="tPrix" value="" required></div>
       <div class="form-group"><label>Quantité</label><input type="number" step="0.001" name="item_quantite[]" id="tQte" value="" required></div>
       <div class="form-group"><label>Devise</label><select name="devise"><?php foreach (['EUR', 'USD', 'XOF', 'XAF', 'GBP', 'CNY'] as $d): ?><option <?= $v('devise') === $d ? 'selected' : '' ?>><?= $d ?></option><?php endforeach; ?></select></div>
@@ -91,10 +93,10 @@ $fid = (int) ($consultation['fournisseur_id'] ?? 0);
   var f = document.getElementById('formTr'), $ = function (i) { return document.getElementById(i); };
   var num = function (v) { var n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? 0 : n; };
   var fmt = function (n) { return n.toLocaleString('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2}); };
-  var Q = {'m³': 'pM3', 'kg': 'pKg', 'valise': 'pCol'}, manuelQ = false;
+  var Q = {'m³': 'pM3', 'kg': 'pKg', 'colis': 'pCol', 'valise23': 'pV23', 'valise32': 'pV32'}, manuelQ = false;
   function dev() { var d = f.querySelector('[name="devise"]'); return d ? d.value : ''; }
   function qteAuto() {
-    var u = $('tUnite').value; $('tPrixLib').textContent = u === 'forfait' ? 'Montant du forfait' : 'Prix ' + (u === 'm³' ? 'par m³' : u === 'kg' ? 'par kilo' : 'par valise');
+    var u = $('tUnite').value; $('tPrixLib').textContent = u === 'forfait' ? 'Montant du forfait' : 'Prix ' + (u === 'm³' ? 'par m³' : u === 'kg' ? 'par kilo' : u === 'colis' ? 'par colis' : u === 'valise23' ? 'par valise de 23 kg' : 'par valise de 32 kg');
     if (u === 'forfait') { $('tQte').value = 1; manuelQ = false; return; }
     if (!manuelQ) { var s = $(Q[u]).value; $('tQte').value = s; }
   }
@@ -109,7 +111,7 @@ $fid = (int) ($consultation['fournisseur_id'] ?? 0);
   }
   $('tUnite').addEventListener('change', function () { manuelQ = false; qteAuto(); maj(); });
   $('tQte').addEventListener('input', function () { manuelQ = true; maj(); });
-  ['pKg', 'pM3', 'pCol'].forEach(function (i) { $(i).addEventListener('input', function () { if (!manuelQ) { qteAuto(); } maj(); }); });
+  ['pKg', 'pM3', 'pCol', 'pV23', 'pV32'].forEach(function (i) { $(i).addEventListener('input', function () { if (!manuelQ) { qteAuto(); } maj(); }); });
   f.addEventListener('input', maj); f.addEventListener('change', maj);
   var sel = $('trSel'); if (sel) { sel.addEventListener('change', function () { $('trId').value = sel.value; }); }
   f.addEventListener('submit', function (e) { if (!num($('montantTotal').value)) { e.preventDefault(); $('tPrix').focus(); } });

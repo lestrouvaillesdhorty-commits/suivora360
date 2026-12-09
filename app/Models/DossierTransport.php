@@ -98,7 +98,7 @@ class DossierTransport
         }
         $f = Fournisseur::find($fid);
         $devise = (string) ($f['devise'] ?? '') !== '' ? (string) $f['devise'] : 'EUR';
-        $unites = ['m3' => 'm³', 'kg' => 'kg', 'colis' => 'colis', 'palette' => 'palette'];
+        $unites = ['m3' => 'm³', 'kg' => 'kg', 'colis' => 'colis', 'valise23' => 'valise 23 kg', 'valise32' => 'valise 32 kg', 'valise' => 'valise', 'palette' => 'palette'];
         $consultationId = ConsultationFournisseur::create((int) $dossier['id'], $filialeId, ['fournisseur_id' => $fid, 'notes' => 'Tarif connu du transitaire (offre créée depuis sa fiche)'], $userId);
         ConsultationFournisseur::updateStatut($consultationId, 'reponse_recue');
         $consultation = ConsultationFournisseur::find($consultationId);

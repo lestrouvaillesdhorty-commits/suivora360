@@ -36,9 +36,11 @@ $devs = array_column($trListe, 'devise', 'id');
       <div><label>Destination</label><input type="text" name="tr_destination" id="trD" value="<?= View::e($trDest) ?>" maxlength="120"></div>
       <div><label>Poids (kg)</label><input type="text" inputmode="decimal" id="qKg" value="<?= View::e($qA['kg']) ?>"></div>
       <div><label>Volume (m³)</label><input type="text" inputmode="decimal" id="qM3" value="<?= View::e($qA['m3']) ?>"></div>
-      <div><label>Valises (colis)</label><input type="text" inputmode="decimal" id="qColis" value="<?= View::e($qA['colis']) ?>"></div>
+      <div><label>Colis</label><input type="text" inputmode="decimal" id="qColis" value="<?= View::e($qA['colis']) ?>"></div>
+      <div><label>Valises de 23 kg</label><input type="text" inputmode="decimal" id="qV23" value=""></div>
+      <div><label>Valises de 32 kg</label><input type="text" inputmode="decimal" id="qV32" value=""></div>
     </div>
-    <div class="hint" style="margin:6px 0 8px">Renseignez ce que vous envoyez : chaque transitaire est calculé selon son unité (au m³, au kilo ou par valise).</div>
+    <div class="hint" style="margin:6px 0 8px">Renseignez ce que vous envoyez : chaque transitaire est calculé selon son unité (au m³, au kilo, par colis ou par valise de 23 ou 32 kg).</div>
     <div class="table-scroll"><table class="dtable" id="trTable"><thead><tr><th>Transitaire</th><th>Mode</th><th>Tarif de sa fiche</th><th class="num">Total</th><th></th></tr></thead><tbody></tbody></table></div>
     <div class="hint" id="trVide" style="display:none;margin-top:8px"></div>
     <div class="sy-s" style="margin-top:8px">« Choisir » crée l'offre du transitaire avec ce montant et la retient pour le dossier ; vous faites ensuite la cotation client. Pas de consultation à envoyer.</div>
@@ -47,12 +49,12 @@ $devs = array_column($trListe, 'devise', 'id');
   (function () {
     var T = <?= json_encode($trTarifs) ?>, N = <?= json_encode($noms) ?>, D = <?= json_encode($devs) ?>;
     var MO = <?= json_encode(Expedition::MODES, JSON_UNESCAPED_UNICODE) ?>;
-    var UP = {m3: 'au m³', kg: 'au kilo', colis: 'par valise', palette: 'par palette'};
+    var UP = {m3: 'au m³', kg: 'au kilo', colis: 'par colis', valise23: 'par valise de 23 kg', valise32: 'par valise de 32 kg', valise: 'par valise', palette: 'par palette'};
     var $ = function (i) { return document.getElementById(i); };
     var num = function (v) { var n = parseFloat(String(v).replace(/\s/g, '').replace(',', '.')); return isNaN(n) ? 0 : n; };
     var fmt = function (n) { return n.toLocaleString('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2}); };
     function calc() {
-      var d = $('trD').value.trim().toLowerCase(), f = $('trF').value, Q = {kg: num($('qKg').value), m3: num($('qM3').value), colis: num($('qColis').value), palette: 0};
+      var d = $('trD').value.trim().toLowerCase(), f = $('trF').value, Q = {kg: num($('qKg').value), m3: num($('qM3').value), colis: num($('qColis').value), valise23: num($('qV23').value), valise32: num($('qV32').value), valise: num($('qV23').value) + num($('qV32').value), palette: 0};
       var rows = [], manque = 0, best = {};
       Object.keys(T).forEach(function (tid) {
         var par = {};
@@ -80,10 +82,10 @@ $devs = array_column($trListe, 'devise', 'id');
         c5.appendChild(bt); [c1, c2, c3, c4, c5].forEach(function (c) { tr.appendChild(c); }); tb.appendChild(tr);
       });
       var v = $('trVide');
-      if (!rows.length) { v.style.display = ''; v.textContent = manque ? 'Indiquez le poids, le volume ou le nombre de valises pour calculer les prix.' : 'Aucun transitaire n\'a de tarif pour cette marchandise et cette destination. Ajoutez ses tarifs dans sa fiche, ou demandez un devis (« Volumineux »).'; }
+      if (!rows.length) { v.style.display = ''; v.textContent = manque ? 'Indiquez le poids, le volume, le nombre de colis ou de valises pour calculer les prix.' : 'Aucun transitaire n\'a de tarif pour cette marchandise et cette destination. Ajoutez ses tarifs dans sa fiche, ou demandez un devis (« Volumineux »).'; }
       else { v.style.display = manque ? '' : 'none'; v.textContent = manque ? manque + ' tarif(s) non calculé(s) : unité non renseignée ci-dessus.' : ''; }
     }
-    ['trF', 'trD', 'qKg', 'qM3', 'qColis'].forEach(function (i) { $(i).addEventListener('input', calc); $(i).addEventListener('change', calc); });
+    ['trF', 'trD', 'qKg', 'qM3', 'qColis', 'qV23', 'qV32'].forEach(function (i) { $(i).addEventListener('input', calc); $(i).addEventListener('change', calc); });
     calc();
   })();
   </script>
