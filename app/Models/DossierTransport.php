@@ -96,6 +96,12 @@ class DossierTransport
         if (!$calc) {
             return 'Aucun tarif dans la fiche du transitaire pour ce mode, cette marchandise et cette destination, ou quantité manquante.';
         }
+        // Exception : le montant calculé peut être modifié à la main (prix négocié, tarif particulier).
+        $force = (float) str_replace([' ', ','], ['', '.'], (string) ($p['tr_montant_force'] ?? ''));
+        $modifie = $force > 0 && abs($force - $calc['final']) > 0.004;
+        if ($modifie) {
+            $calc['final'] = round($force, 2);
+        }
         $f = Fournisseur::find($fid);
         $devise = (string) ($f['devise'] ?? '') !== '' ? (string) $f['devise'] : 'EUR';
         $unites = ['m3' => 'm³', 'kg' => 'kg', 'colis' => 'colis', 'valise23' => 'valise 23 kg', 'valise32' => 'valise 32 kg', 'valise' => 'valise', 'palette' => 'palette'];
@@ -104,12 +110,12 @@ class DossierTransport
         $consultation = ConsultationFournisseur::find($consultationId);
         $items = [[
             'designation' => 'Transport ' . mb_strtolower(Expedition::MODES[$mode]) . ($dest !== '' ? ' vers ' . $dest : ''),
-            'quantite' => $qte, 'unite' => $unites[$calc['unite']] ?? $calc['unite'], 'prix_unitaire' => $calc['tarif'],
+            'quantite' => $qte, 'unite' => $unites[$calc['unite']] ?? $calc['unite'], 'prix_unitaire' => ($modifie && $qte > 0) ? round($calc['final'] / $qte, 4) : $calc['tarif'],
             'conditionnement' => '', 'reference' => '', 'marque' => '', 'caracteristiques' => '', 'demande_article_id' => null,
         ]];
         $data = [
             'montant_total' => $calc['final'], 'devise' => $devise, 'mode_transport' => Expedition::MODES[$mode], 'source_type' => 'autre',
-            'notes' => 'Tarif de la fiche : ' . number_format($calc['tarif'], 2, ',', ' ') . ' ' . $devise . ' x ' . $qte . ($remise > 0 ? ' - remise ' . $remise . ' %' : ''),
+            'notes' => 'Tarif de la fiche : ' . number_format($calc['tarif'], 2, ',', ' ') . ' ' . $devise . ' x ' . $qte . ($remise > 0 ? ' - remise ' . $remise . ' %' : '') . ($modifie ? ' ; montant modifié à la main : ' . number_format($calc['final'], 2, ',', ' ') . ' ' . $devise : ''),
             'transport_qui' => 'transitaire', 'transitaire_id' => $fid, 'validite_offre' => null,
         ];
         $offreId = (int) Offre::create($consultation, $data, $items, $userId, null);
