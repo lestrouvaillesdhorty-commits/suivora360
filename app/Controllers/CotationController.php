@@ -439,7 +439,14 @@ class CotationController
                 Cotation::updateStatut((int) $cotation['id'], 'envoyee');
                 AuditLog::log((int) $cotation['filiale_id'], (int) Auth::user()['id'], 'envoi_cotation', 'cotation', (int) $cotation['id'], (string) ($_POST['canal'] ?? ''));
             }
-            View::flash('succes', 'Devis ' . $cotation['reference'] . ' marqué comme envoyé.');
+            if (empty($_POST['ajax'])) {
+                View::flash('succes', 'Devis ' . $cotation['reference'] . ' marqué comme envoyé.');
+            }
+        }
+        if (!empty($_POST['ajax'])) {
+            header('Content-Type: application/json');
+            echo json_encode(['ok' => true]);
+            exit;
         }
         header('Location: /index.php?r=cotations/' . (int) $cotation['id']);
         exit;

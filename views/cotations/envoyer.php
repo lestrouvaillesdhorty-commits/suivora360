@@ -61,17 +61,28 @@
   function charge() { $('sujet').value = V[$('msgLangue').value].sujet; $('corps').value = V[$('msgLangue').value].corps; }
   $('msgLangue').addEventListener('change', charge); charge();
   function canal(c) { var e = $('canalEnvoi'); if (e) e.value = c; }
+  // Dès qu'on ouvre WhatsApp / la messagerie / le partage, le devis passe automatiquement « envoyé » (sinon il restait en brouillon).
+  var dejaMarque = false;
+  function marquer(c) {
+    var f = $('canalEnvoi') ? $('canalEnvoi').form : null;
+    if (dejaMarque || !f || f.action.indexOf('/envoyee') < 0 || !f.querySelector('button[type=submit]')) return;
+    dejaMarque = true;
+    var d = new FormData(f); d.set('canal', c); d.set('ajax', '1');
+    fetch(f.action, {method: 'POST', body: d, credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function () {
+      f.innerHTML = '<div class="alert alert-succes">Devis marqué comme envoyé automatiquement. (Statut modifiable depuis la fiche du devis.)</div>';
+    }).catch(function () { dejaMarque = false; });
+  }
   function url(type) {
     var to = $('destEmail').value.trim(), su = $('sujet').value, bo = $('corps').value, e = encodeURIComponent;
     if (type === 'gmail') return 'https://mail.google.com/mail/?view=cm&fs=1&to=' + e(to) + '&su=' + e(su) + '&body=' + e(bo);
     if (type === 'outlook') return 'https://outlook.live.com/mail/0/deeplink/compose?to=' + e(to) + '&subject=' + e(su) + '&body=' + e(bo);
     return 'mailto:' + e(to) + '?subject=' + e(su) + '&body=' + e(bo);
   }
-  function ouvrir(type) { canal('email'); if (type === 'mailto') { window.location.href = url(type); } else { window.open(url(type), '_blank'); } }
+  function ouvrir(type) { canal('email'); marquer('email'); if (type === 'mailto') { window.location.href = url(type); } else { window.open(url(type), '_blank'); } }
   $('btnMail').addEventListener('click', function () { ouvrir(mess); });
   document.querySelectorAll('.lienMess').forEach(function (a) { a.addEventListener('click', function (ev) { ev.preventDefault(); ouvrir(a.dataset.type); }); });
   $('btnWa').addEventListener('click', function () {
-    canal('whatsapp');
+    canal('whatsapp'); marquer('whatsapp');
     window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent($('corps').value), '_blank');
   });
   $('btnCopie').addEventListener('click', function () {
@@ -88,7 +99,7 @@
         .then(function (b) {
           var f = new File([b], nom, {type: 'application/pdf'});
           if (!navigator.canShare({files: [f]})) throw new Error('non');
-          return navigator.share({files: [f], title: $('sujet').value, text: $('corps').value});
+          return navigator.share({files: [f], title: $('sujet').value, text: $('corps').value}).then(function () { marquer('partage'); });
         })
         .catch(function (e) {
           if (e && e.name === 'AbortError') return;
